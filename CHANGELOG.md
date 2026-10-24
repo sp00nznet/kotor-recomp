@@ -5,7 +5,13 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-10-24
+
 ### Added
+- An installer: [recomp-launcher](https://github.com/sp00nznet/recomp-launcher) with
+  `launcher/launcher.json`, built by `.github/workflows/installer.yml` on every push to main
+  and attached to `v*` releases. `tools/setup.ps1` takes `-Yes` (answer yes to every install
+  question) and `-GameDir` (`-Game` still works), and does not wait for Enter under the launcher.
 - `tools/conformance.py` keeps the run's whole output in `work\conformance.log`.
 - Saves from headless runs (and `--private-ini` runs) go to `work\saves\`, never into the
   install: every file call the game makes with a `saves\` path is redirected. They are kept
@@ -114,3 +120,10 @@ versions follow [SemVer](https://semver.org/).
   and it lost the guest's last error, which hung the resource scan.
 - Conformance harness (`tools/conformance.py`, `conformance.json`): boot milestones and
   lift health, failing on regression.
+
+### Known issues
+- Built with MSVC 19.51 (Visual Studio 2026) at `/O2`, the main menu shows no buttons, and
+  more may be wrong in game (#1). The cause is a compiler miscompile of pcrecomp's sign-flag
+  tests; the fix is pcrecomp #127. Visual Studio 2022 (MSVC 19.44) builds correctly.
+- `--original` hung on entering the Endar Spire's escape pod; unconfirmed since the startup
+  deadlock fix.

@@ -7,7 +7,11 @@
 # a launcher. Each step is skipped when its output already exists (-Force redoes
 # them). Everything it does goes to setup.log. Nothing is downloaded or copied
 # out of your game folder except swkotor.exe, which stays on this machine.
-param([switch]$Force, [string]$Game = "")
+#   -GameDir <folder>   skip the question (-Game works too)
+#   -Yes                answer yes to every install question
+# Under recomp-launcher (RECOMP_LAUNCHER=1) it does not wait for Enter at the end.
+param([switch]$Force, [switch]$Yes, [Alias('Game')][string]$GameDir = "")
+$Game = $GameDir
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
@@ -25,9 +29,10 @@ function Step($n, $t) { Write-Host ""; Say "[$n/8] $t" 'Cyan' }
 function Fail($t) {
   Say "" ; Say "Setup stopped: $t" 'Red'
   Say "The details are in $Log. Fix that and run Setup.cmd again; finished steps are skipped." 'Yellow'
-  Read-Host "Press Enter to close" | Out-Null; exit 1
+  Pause-End; exit 1
 }
-function Ask($q) { $a = Read-Host "$q [Y/n]"; return -not ($a -match '^[nN]') }   # Enter = yes
+function Pause-End { if (-not $Yes -and $env:RECOMP_LAUNCHER -ne '1') { Read-Host "Press Enter to close" | Out-Null } }
+function Ask($q) { if ($Yes) { Say "$q yes"; return $true }; $a = Read-Host "$q [Y/n]"; return -not ($a -match '^[nN]') }   # Enter = yes
 function Refresh-Path {
   $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 }
@@ -47,7 +52,7 @@ function Run($what, [string[]]$cmd) {
   if ($code -ne 0) { Fail "$what failed (exit code $code)." }
 }
 
-Clear-Host
+if ($env:RECOMP_LAUNCHER -ne '1') { Clear-Host }
 Say "Star Wars: Knights of the Old Republic - static recompilation setup" 'White'
 Say "You need your installed copy of KotOR (Steam) and about 2 GB free. The game itself is not copied."
 Say "The function catalog, the lift and the build take 30 to 60 minutes, once."
@@ -146,6 +151,7 @@ if ((Is-Install 'game') -and -not $Force) {
     $Game = Find-Steam
     if ($Game) { Say "  Found it in your Steam library: $Game" }
   }
+  if (-not (Is-Install $Game) -and $Yes) { Fail "KotOR wasn't found. Give its folder (the one with swkotor.exe and chitin.key) with -GameDir." }
   while (-not (Is-Install $Game)) {
     $Game = (Read-Host "  Paste the folder KotOR is installed in (the one with swkotor.exe and chitin.key)").Trim('"', ' ')
     if (-not (Is-Install $Game)) { Say "  No swkotor.exe and chitin.key in that folder." 'Yellow' }
@@ -208,4 +214,4 @@ Say "  $lnk"
 
 Write-Host ""
 Say "Done. Double-click 'KotOR (recomp).cmd' to run it." 'Green'
-Read-Host "Press Enter to close" | Out-Null
+Pause-End

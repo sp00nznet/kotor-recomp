@@ -1,0 +1,18 @@
+{
+  "title": "Star Wars: Knights of the Old Republic",
+  "repo": "sp00nznet/kotor-recomp",
+  "accent": "#c8a03c",
+  "note": {
+    "windows": "The first build takes 30 to 60 minutes and about 2 GB. Python, its packages, CMake and Ninja are installed if they are missing; Visual Studio 2022 (or its Build Tools) with 'Desktop development with C++' must already be installed. The game runs muted for now."
+  },
+  "game": {
+    "name": "Star Wars: Knights of the Old Republic",
+    "files": ["swkotor.exe"],
+    "steam": "swkotor"
+  },
+  "sources": [{ "repo": "sp00nznet/pcrecomp", "ref": "main", "dir": "pcrecomp" }],
+  "setup": {
+    "windows": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools\setup.ps1", "-Yes", "-GameDir", "{game}"]
+  },
+  "play": "* (recomp).*"
+}

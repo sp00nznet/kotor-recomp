@@ -14,7 +14,7 @@ like reone or xoreos: it runs BioWare's own code, recompiled.
 pipeline unwraps, lifts and builds it locally, and everything it generates stays in
 gitignored folders (`work/`, `src/recomp/gen/`). Nothing from the game is in this repo.
 
-## Status: **v0.1.0-dev, alpha — a new game plays into the Endar Spire, in the recompiled code.**
+## Status: **v0.1.0, alpha — a new game plays into the Endar Spire, in the recompiled code.**
 
 | Stage | State |
 |---|---|
@@ -49,6 +49,15 @@ And in play after Trask's conversation, answered by scripted keys, with the HUD 
 
 You need the Steam copy of KotOR, Windows 10/11 x64, and about 2 GB free. The game folder
 is read in place; it is not copied.
+
+### The installer
+
+Each release has **KotOR-Recomp-Installer** for Windows. It finds KotOR in your Steam
+library (or **Choose folder…**), downloads this repository and pcrecomp, runs the setup below
+with a progress bar, and ends on a **Play** button. It is
+[recomp-launcher](https://github.com/sp00nznet/recomp-launcher) with this repo's
+`launcher/launcher.json`; nothing of the game is in it. Visual Studio 2022 (or its Build
+Tools) with "Desktop development with C++" must already be installed.
 
 ### Quick start
 
