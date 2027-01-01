@@ -101,6 +101,9 @@ if (-not (Test-Path (Join-Path $T 'drm\steamstub.py'))) {
   if (-not (Ask "  Download it now (git, about 20 MB)?")) { Fail "pcrecomp is required at $Toolkit." }
   Run "Cloning pcrecomp" @('git', 'clone', '--depth', '1', 'https://github.com/sp00nznet/pcrecomp', $Toolkit)
 }
+elseif (-not (Select-String -Quiet -SimpleMatch 'native32_session_mute' (Join-Path $Toolkit 'runtime\native32\native32.h'))) {
+  Fail "your pcrecomp at $Toolkit is older than this version needs. Update it: git -C `"$Toolkit`" pull"
+}
 Say "  pcrecomp: $Toolkit"
 
 # The compiler. build.cmd finds Visual Studio itself; this only checks that it
@@ -207,7 +210,7 @@ Step 8 "Making the launcher"
 $lnk = Join-Path $Root 'KotOR (recomp).cmd'
 Set-Content -Path $lnk -Encoding ASCII -Value @(
   '@echo off',
-  'rem Runs the recompiled game. It is muted until sound has been tested: add --sound to hear it.',
+  'rem Runs the recompiled game. Add --mute for silence.',
   'cd /d "%~dp0"',
   'start "" build\kotor.exe --run')
 Say "  $lnk"

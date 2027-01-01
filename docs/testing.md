@@ -6,7 +6,7 @@ worse than `conformance.json`: the milestone count, lift errors, functions with 
 terminator, or unresolvable tail-dispatch labels.
 
 ```
-py -3 tools\conformance.py                          # build\kotor.exe, 240 s
+py -3 tools\conformance.py                          # build\kotor.exe, 330 s
 py -3 tools\conformance.py --host D:\kotor.exe --seconds 300 --update
 ```
 
@@ -23,8 +23,8 @@ boot milestones: 11/11  (exit 4)
   [x] Endar Spire module loaded
   [x] opening conversation started
   [x] in game: frames presented after the module loaded
-  stopped: [watchdog] 300 s: in sub_0070AB30, last native call KERNEL32.dll!Sleep, 148330325 indirect calls, 30745 frames
-lift: 29617 functions, 0 errors, 159 with no terminator, 1 unresolvable ITAIL labels
+  stopped: [watchdog] 330 s: in sub_0042B370, last native call (native), 1936342108 indirect calls, 7588 frames
+lift: 33276 functions, 0 errors, 184 with no terminator, 0 unresolvable ITAIL labels
 ```
 
 ## Where the milestones come from
@@ -49,15 +49,19 @@ posted to the window the game renders into.
 
 | `--click` | Screen | Button |
 |---|---|---|
-| `488,293@3` | main menu | New Game |
-| `180,280@12` | Choose your class | Male Scoundrel (the first portrait) |
-| `180,280@18` | Choose your class | the same portrait again, to confirm |
-| `536,186@25` | Quick / Custom | Quick Character |
-| `555,222@32` | Quick character steps | 1 Portrait |
-| `264,485@39` | Portrait | OK |
-| `555,252@46` | Quick character steps | 2 Name (the screen comes up with a random name) |
-| `272,485@53` | Name | OK |
-| `555,283@60` | Quick character steps | 3 Play |
+| `488,293@12` | main menu | New Game |
+| `180,280@28` | Choose your class | Male Scoundrel (the first portrait) |
+| `180,280@35`, `@42` | Choose your class | the same portrait again, to confirm |
+| `536,186@50`, `@56` | Quick / Custom | Quick Character |
+| `555,222@63` | Quick character steps | 1 Portrait |
+| `264,485@75` | Portrait | OK |
+| `555,252@88` | Quick character steps | 2 Name (the screen comes up with a random name) |
+| `272,485@100` | Name | OK |
+| `555,283@113`, `@133` | Quick character steps | 3 Play |
+
+In its first seconds the menu can miss a click, and a slow machine can at any time. The next ones
+then pick another class or stop at a menu, in the lifted run and `--original` alike. The repeated
+clicks are harmless when the first one landed.
 
 To find a button, record a run and pick the coordinates off a frame:
 
