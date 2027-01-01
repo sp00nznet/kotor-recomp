@@ -49,17 +49,17 @@ posted to the window the game renders into.
 
 | `--click` | Screen | Button |
 |---|---|---|
-| `488,293@5` | main menu | New Game |
-| `180,280@20` | Choose your class | Male Scoundrel (the first portrait) |
-| `180,280@27`, `@34` | Choose your class | the same portrait again, to confirm |
-| `536,186@42`, `@48` | Quick / Custom | Quick Character |
-| `555,222@55` | Quick character steps | 1 Portrait |
-| `264,485@67` | Portrait | OK |
-| `555,252@80` | Quick character steps | 2 Name (the screen comes up with a random name) |
-| `272,485@92` | Name | OK |
-| `555,283@105`, `@125` | Quick character steps | 3 Play |
+| `488,293@12` | main menu | New Game |
+| `180,280@28` | Choose your class | Male Scoundrel (the first portrait) |
+| `180,280@35`, `@42` | Choose your class | the same portrait again, to confirm |
+| `536,186@50`, `@56` | Quick / Custom | Quick Character |
+| `555,222@63` | Quick character steps | 1 Portrait |
+| `264,485@75` | Portrait | OK |
+| `555,252@88` | Quick character steps | 2 Name (the screen comes up with a random name) |
+| `272,485@100` | Name | OK |
+| `555,283@113`, `@133` | Quick character steps | 3 Play |
 
-A slow machine can miss a click, and the next ones then pick another class or stop at a menu, in
+In its first seconds the menu can miss a click, and a slow machine can at any time; the next ones then pick another class or stop at a menu, in
 the lifted run and `--original` alike. The repeated clicks are harmless when the first one landed.
 
 To find a button, record a run and pick the coordinates off a frame:
