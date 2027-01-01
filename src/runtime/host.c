@@ -489,6 +489,22 @@ static void shim_wglGetProcAddress(void) {
     g_esp += 4 + 1 * 4;
 }
 
+/* glGetString may answer null, for a name the driver does not take or with no
+ * context on the thread. The game reads the answer without a look: the error
+ * string after it loads a shader (0x0047A2CE), which Mesa gives as null, so the
+ * shipping code crashed in the first area. It gets an empty string. */
+static void shim_glGetString(void) {
+    typedef const unsigned char* (WINAPI *get_string_t)(unsigned);
+    static get_string_t real;
+    static LONG printed;
+    if (!real) real = (get_string_t)native_proc("opengl32.dll", "glGetString");
+    const unsigned char* s = real(ARG(0));
+    if (!s && !InterlockedExchange(&printed, 1))
+        printf("[host] glGetString(0x%04X) gave null (context %p): an empty string instead\n", ARG(0), (void*)wglGetCurrentContext());
+    g_eax = (uint32_t)(uintptr_t)(s ? s : (const unsigned char*)"");
+    g_esp += 4 + 1 * 4;
+}
+
 static void shim_wglMakeCurrent(void) {
     static LONG printed;
     g_eax = wglMakeCurrent((HDC)(uintptr_t)ARG(0), (HGLRC)(uintptr_t)ARG(1));
@@ -531,6 +547,7 @@ static native32_shim_t g_shims[] = {
     { "SwapBuffers", shim_SwapBuffers },
     { "wglGetProcAddress", shim_wglGetProcAddress },
     { "wglMakeCurrent", shim_wglMakeCurrent },
+    { "glGetString", shim_glGetString },
     { "ExitProcess", shim_ExitProcess },
     { "TerminateProcess", shim_TerminateProcess },
     { "ChangeDisplaySettingsA", shim_ChangeDisplaySettingsA },
