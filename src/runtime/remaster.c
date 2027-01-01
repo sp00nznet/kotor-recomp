@@ -543,6 +543,24 @@ void remaster_after_swap(void) {
     glClearColor(was[0], was[1], was[2], was[3]);
 }
 
+/* The engine pauses the game at WM_ACTIVATEAPP 0 and goes on at the next 1,
+ * and Windows does not always send that one: a window minimized while a movie's
+ * window (another thread's) closes, and put back, gets only WM_ACTIVATE. The
+ * level then stood still for good. So where the two are seen to differ, the
+ * game's window in front and the engine away (0x007A3A38), it is told again;
+ * what it does then is its own, as starting a movie again that was cut off. */
+static void still_away(HWND w) {
+    static DWORD told;
+    if (!g_remaster || MEM32(0x007A3A38u) || !MEM32(0x007A39E4u) || GetForegroundWindow() != w || IsIconic(w)) { told = 0; return; }
+    DWORD now = GetTickCount() | 1;
+    if (!told) told = now;                              /* its own message may be on the way */
+    else if (now - told > 500) {
+        told = now;
+        printf("[remaster] the window is back and the game was not told: telling it\n");
+        PostMessageA(w, WM_ACTIVATEAPP, TRUE, 0);
+    }
+}
+
 void remaster_on_frame(HWND w) {
     (void)w;
     int x, y, dir;
@@ -552,6 +570,7 @@ void remaster_on_frame(HWND w) {
     *(float*)(uintptr_t)0x007A3C64u = (float)g_cap;
     follow_window();
     screen_textures();
+    still_away(w);
     warp();
     if (!(dir = input_nav_due(&x, &y))) return;
     if (g_trace) {
