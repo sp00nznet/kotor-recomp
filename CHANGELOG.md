@@ -5,7 +5,7 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.1.1] - 2026-12-31
+## [0.1.1] - 2027-01-01
 
 To update from 0.1.0, run the new installer and choose **Update to this version**. Without the
 installer, update this folder and pcrecomp, then run `Setup.cmd -Force`: without `-Force` it keeps the
