@@ -5,8 +5,8 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
-The remaster: on by default, `--classic` turns it off ([docs/remaster.md](docs/remaster.md)). After an
-update run `Setup.cmd -Force`, which lifts and builds again.
+The remaster: on by default, `--classic` turns it off ([docs/remaster.md](docs/remaster.md)). To get it,
+update as described for 0.1.1: the game is lifted and built again.
 
 ### Added
 - Any window size and shape: the 3D view is Hor+ (as high as in 4:3, wider), drawn at the window's resolution; the
