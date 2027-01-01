@@ -3,7 +3,7 @@
   "repo": "sp00nznet/kotor-recomp",
   "accent": "#c8a03c",
   "note": {
-    "windows": "The first build takes 30 to 60 minutes and about 2 GB. Python, its packages, CMake and Ninja are installed if they are missing; Visual Studio 2022 (or its Build Tools) with 'Desktop development with C++' must already be installed. The game runs muted for now."
+    "windows": "The first build takes 30 to 60 minutes and about 2 GB. Python, its packages, CMake and Ninja are installed if they are missing; Visual Studio 2022 (or its Build Tools) with 'Desktop development with C++' must already be installed."
   },
   "game": {
     "name": "Star Wars: Knights of the Old Republic",

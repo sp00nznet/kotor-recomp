@@ -29,7 +29,8 @@ gitignored folders (`work/`, `src/recomp/gen/`). Nothing from the game is in thi
 | Host (`build/kotor.exe`, 32-bit, pcrecomp `native32`) | builds with MSVC or clang-cl; self-contained (static CRT). Runs in a shown window on the desktop, to the main menu and back out (the startup deadlock is fixed). Boots through the intro to the main menu, then a scripted new game: character generation, the Endar Spire load, Trask's conversation answered by keys, and play with the HUD, all in lifted code |
 | Conformance harness | `tools/conformance.py`: **11/11** milestones, from boot to the opening conversation on the Endar Spire, lift 0 errors, against `conformance.json`; fails on regression ([testing.md](docs/testing.md)) |
 
-Runs are **muted by default** until sound has been tested (`--sound` unmutes).
+Sound is on (`--mute` silences a run), but nobody has checked it by ear yet: if something
+sounds wrong, please open an issue.
 
 ## Screenshots
 
@@ -66,7 +67,8 @@ Tools) with "Desktop development with C++" must already be installed.
    Studio, CMake and Ninja, and asks before installing anything that is missing. It finds
    KotOR in your Steam library (or asks for the folder), then unwraps, catalogs, lifts and
    builds. 30 to 60 minutes the first time; a rerun skips finished steps. If it stops, it
-   says why in one sentence and keeps the details in `setup.log`.
+   says why in one sentence and keeps the details in `setup.log`. After an update of this
+   repository or pcrecomp, run `Setup.cmd -Force` to build again.
 3. Double-click **`KotOR (recomp).cmd`**.
 
 ### Step by step
@@ -105,9 +107,9 @@ terminal is needed after installing Python or CMake, before they are on `PATH`.
 
 ```
 build\kotor.exe                       # dry run: map the image and bind the imports
-build\kotor.exe --run                 # run (muted)
+build\kotor.exe --run                 # run
 build\kotor.exe --run --headless --watchdog 60   # hidden window, stop after 60 s
-build\kotor.exe --run --sound         # with sound
+build\kotor.exe --run --mute          # without sound
 build\kotor.exe --run --headless --record out.mp4 --watchdog 60   # no window: record what it draws
 build\kotor.exe --run --original      # the shipping machine code under the same host, for comparison
 build\kotor.exe --run --headless --click 488,293@3   # click New Game 3 s after the main menu appears
@@ -136,6 +138,10 @@ another toolkit checkout; the default is `..\pcrecomp`.
 - [docs/architecture.md](docs/architecture.md): the pipeline and the host.
 - [docs/testing.md](docs/testing.md): the conformance harness, its milestones and the new-game click script.
 - [docs/gamepad.md](docs/gamepad.md): controller support, the button mapping and its tuning knobs.
+
+## Contributors
+
+Thank you to everyone who has helped; see [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 ## License
 

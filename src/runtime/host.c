@@ -14,8 +14,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
 #include <windows.h>
-#include <mmdeviceapi.h>
-#include <audiopolicy.h>
+#include <mmsystem.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -98,7 +97,22 @@ static void shim_GetCommandLineA(void) {
 
 /* The game's own media opens, logged as milestones (tools/conformance.py):
  * each intro movie through Bink, then the main menu's music as a Miles stream.
- * Pass-through; a run is muted at the session, not here. */
+ * Pass-through; muting is done at the session, not here. */
+/* The real function behind a shim, by name: these are not in the import
+ * binding's own check (native32_bind counts a shimmed import as resolved), so
+ * a missing DLL or export is reported here instead of calling address 0. */
+static FARPROC native_proc(const char* dll, const char* name) {
+    HMODULE m = GetModuleHandleA(dll);
+    if (!m) m = LoadLibraryA(dll);
+    FARPROC p = m ? GetProcAddress(m, name) : NULL;
+    if (!p) {
+        fprintf(stderr, "[host] %s %s (error %lu)\n", dll, m ? name : "cannot be loaded", GetLastError());
+        fflush(stdout);
+        TerminateProcess(GetCurrentProcess(), 1);
+    }
+    return p;
+}
+
 typedef uint32_t (WINAPI *ail_open_stream_t)(uint32_t, const char*, int32_t);
 typedef uint32_t (WINAPI *bink_open_t)(const char*, uint32_t);
 static const char* g_record;              /* --record out.mp4 */
@@ -106,7 +120,7 @@ static volatile int g_record_armed;       /* set when the main menu appears */
 
 static void shim_AIL_open_stream(void) {
     static ail_open_stream_t real;
-    if (!real) real = (ail_open_stream_t)GetProcAddress(GetModuleHandleA("mss32.dll"), "_AIL_open_stream@12");
+    if (!real) real = (ail_open_stream_t)native_proc("mss32.dll", "_AIL_open_stream@12");
     const char* name = (const char*)(uintptr_t)ARG(1);
     g_eax = real(ARG(0), name, (int32_t)ARG(2));
     printf("[host] stream %s -> %s\n", name ? name : "(null)", g_eax ? "open" : "FAILED");
@@ -211,7 +225,7 @@ static void shim_CreateFileA(void) {
 
 static void shim_BinkOpen(void) {
     static bink_open_t real;
-    if (!real) real = (bink_open_t)GetProcAddress(GetModuleHandleA("binkw32.dll"), "_BinkOpen@8");
+    if (!real) real = (bink_open_t)native_proc("binkw32.dll", "_BinkOpen@8");
     const char* name = (const char*)(uintptr_t)ARG(0);
     g_eax = real(name, ARG(1));
     printf("[host] movie %s -> %s\n", name ? name : "(null)", g_eax ? "open" : "FAILED");
@@ -226,7 +240,7 @@ static void shim_BinkOpen(void) {
 typedef HRESULT (WINAPI *di8create_t)(HINSTANCE, DWORD, REFIID, LPVOID*, LPUNKNOWN);
 static void shim_DirectInput8Create(void) {
     static di8create_t real;
-    if (!real) real = (di8create_t)GetProcAddress(LoadLibraryA("dinput8.dll"), "DirectInput8Create");
+    if (!real) real = (di8create_t)native_proc("dinput8.dll", "DirectInput8Create");
     HINSTANCE h = (HINSTANCE)(uintptr_t)ARG(0);
     if ((uint32_t)(uintptr_t)h == KOTOR_IMAGE_BASE) h = GetModuleHandleA(NULL);
     g_eax = (uint32_t)real(h, ARG(1), (REFIID)(uintptr_t)ARG(2), (LPVOID*)(uintptr_t)ARG(3),
@@ -431,11 +445,28 @@ static void shim_ExitProcess(void) {
 }
 
 /* The GL the game got, once: a run on a machine without the vendor's driver gets
- * Windows' generic 1.1 renderer, and that explains most of what happens next. */
+ * Windows' generic 1.1 renderer, and that explains most of what happens next.
+ * With it, which of the extensions the game looks for (0x00436490) are not
+ * there: that is what picks its drawing paths, so two machines can be compared
+ * from their logs (#3). */
 static void print_gl(void) {
+    static const char* const asks[] = {
+        "GL_ARB_depth_texture", "GL_ARB_multitexture", "GL_ARB_texture_compression", "GL_ARB_vertex_buffer_object",
+        "GL_ARB_vertex_program", "GL_ATI_fragment_shader", "GL_ATI_pn_triangles", "GL_EXT_bgra",
+        "GL_EXT_compiled_vertex_array", "GL_EXT_fog_coord", "GL_EXT_secondary_color", "GL_EXT_stencil_two_side",
+        "GL_EXT_texture_compression_s3tc", "GL_EXT_texture_cube_map", "GL_EXT_texture_env_combine",
+        "GL_EXT_texture_filter_anisotropic", "GL_NV_fence", "GL_NV_register_combiners", "GL_NV_register_combiners2",
+        "GL_NV_texture_shader", "GL_NV_vertex_array_range", "GL_NV_vertex_array_range2", "GL_NV_vertex_program",
+        "GL_SGIS_generate_mipmap" };
     typedef const char* (WINAPI *get_string_t)(unsigned);
     get_string_t gs = (get_string_t)GetProcAddress(GetModuleHandleA("opengl32.dll"), "glGetString");
-    if (gs) printf("[host] GL: %s / %s / %s\n", gs(0x1F00), gs(0x1F01), gs(0x1F02));   /* vendor, renderer, version */
+    if (!gs) return;
+    printf("[host] GL: %s / %s / %s\n", gs(0x1F00), gs(0x1F01), gs(0x1F02));   /* vendor, renderer, version */
+    const char* ext = gs(0x1F03);
+    printf("[host] GL extensions: %u characters; the game looks for these, missing here:", ext ? (unsigned)strlen(ext) : 0);
+    for (size_t i = 0; i < sizeof asks / sizeof asks[0]; i++)
+        if (!ext || !strstr(ext, asks[i])) printf(" %s", asks[i]);
+    printf("\n");
     fflush(stdout);                       /* a crash right after must not lose it */
 }
 
@@ -443,16 +474,15 @@ static void print_gl(void) {
  * returns without checking it (0x0044E381, with V-Sync), so a driver without
  * the extension (the generic renderer on a GPU-less session) sent it to 0.
  * Missing swap-interval entry points get no-op stand-ins; everything else is
- * passed through, null included. */
+ * passed through, null included. Some drivers answer 1, 2, 3 or -1 for "no such
+ * function"; the game only tests for null, so those become null here. */
 static BOOL WINAPI no_swap_interval(int n) { (void)n; return TRUE; }
 static int WINAPI no_get_swap_interval(void) { return 1; }
 
 static void shim_wglGetProcAddress(void) {
-    typedef PROC (WINAPI *gpa_t)(LPCSTR);
-    static gpa_t real;
-    if (!real) real = (gpa_t)GetProcAddress(GetModuleHandleA("opengl32.dll"), "wglGetProcAddress");
     const char* name = (const char*)(uintptr_t)ARG(0);
-    PROC p = real(name);
+    PROC p = wglGetProcAddress(name);
+    if ((uintptr_t)p + 1 <= 4) p = NULL;      /* -1, 0, 1, 2, 3 */
     if (!p && name && !strcmp(name, "wglSwapIntervalEXT")) p = (PROC)no_swap_interval;
     if (!p && name && !strcmp(name, "wglGetSwapIntervalEXT")) p = (PROC)no_get_swap_interval;
     g_eax = (uint32_t)(uintptr_t)p;
@@ -469,6 +499,12 @@ static void shim_wglMakeCurrent(void) {
 static void shim_SwapBuffers(void) {
     LONG n = InterlockedIncrement(&g_frames);
     if (n == 1 || n == 60 || n % 1000 == 0) printf("[host] frame %ld presented\n", n);
+    if (n == 60) {                        /* the menu is up: has the driver refused anything by now? */
+        typedef unsigned (WINAPI *get_error_t)(void);
+        get_error_t ge = (get_error_t)GetProcAddress(GetModuleHandleA("opengl32.dll"), "glGetError");
+        unsigned e = ge ? ge() : 0;
+        if (e) printf("[host] GL error 0x%04X pending at frame 60\n", e);
+    }
     LONG mod = InterlockedExchange(&g_module_opened, 0);
     if (mod) printf("[host] frame %ld presented after a module load\n", n);
     if (mod == 2) input_area_up();
@@ -516,49 +552,23 @@ static native32_shim_t g_shims[] = {
     { "CopyFileA", shim_CopyFileA },
 };
 
-/* ---- muted by default -------------------------------------------------------
- * Every run is silent until sound is being tested (--sound). Muting the
- * process's own audio session catches Miles, Bink and anything else the game
- * opens, without touching swkotor.ini or the system volume; the session is
- * per process, so it is gone when the run ends. */
-static const GUID kCLSID_MMDeviceEnumerator =
-    { 0xBCDE0395, 0xE52F, 0x467C, { 0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E } };
-static const GUID kIID_IMMDeviceEnumerator =
-    { 0xA95664D2, 0x9614, 0x4F35, { 0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6 } };
-static const GUID kIID_IAudioSessionManager =
-    { 0xBFA971F1, 0x4D5E, 0x40BB, { 0x93, 0x5E, 0x96, 0x70, 0x39, 0xBF, 0xBE, 0xE4 } };
-
-/* 1: muted; 2: there is no audio device; 0: failed. */
-static int mute_process(void) {
-    IMMDeviceEnumerator* en = NULL;
-    IMMDevice* dev = NULL;
-    IAudioSessionManager* mgr = NULL;
-    ISimpleAudioVolume* vol = NULL;
-    HRESULT hr = CoCreateInstance(&kCLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL,
-                                  &kIID_IMMDeviceEnumerator, (void**)&en);
-    if (SUCCEEDED(hr)) hr = IMMDeviceEnumerator_GetDefaultAudioEndpoint(en, eRender, eConsole, &dev);
-    /* No output device at all (a test VM): nothing can be heard, which is what
-     * muting is for. Any other failure still stops the run. */
-    if (hr == HRESULT_FROM_WIN32(ERROR_NOT_FOUND)) { IMMDeviceEnumerator_Release(en); return 2; }
-    if (SUCCEEDED(hr)) hr = IMMDevice_Activate(dev, &kIID_IAudioSessionManager, CLSCTX_ALL, NULL, (void**)&mgr);
-    if (SUCCEEDED(hr)) hr = IAudioSessionManager_GetSimpleAudioVolume(mgr, &GUID_NULL, FALSE, &vol);
-    if (SUCCEEDED(hr)) hr = ISimpleAudioVolume_SetMute(vol, TRUE, NULL);
-    if (vol) ISimpleAudioVolume_Release(vol);    /* the session keeps its mute */
-    if (mgr) IAudioSessionManager_Release(mgr);
-    if (dev) IMMDevice_Release(dev);
-    if (en) IMMDeviceEnumerator_Release(en);
-    return SUCCEEDED(hr);
-}
-
-/* Muted unless --sound; 0 when it could not be made silent and the run must stop. */
-static int audio_setup(int sound) {
-    int m = sound ? 1 : mute_process();
-    if (!m) {
+/* ---- sound -------------------------------------------------------------------
+ * On, as in our other titles; --mute, or --headless without --sound, silences
+ * the run through the process's audio session (pcrecomp's native32, which
+ * leaves the player's volume alone). Windows remembers that mute for the
+ * program, so a run with sound takes it off again: v0.1.0 muted every run, and
+ * --sound alone left it on (#7). PCRECOMP_MUTE in the environment wins, so a
+ * test bench stays silent whatever the command line says.
+ * 0 when a muted run could not be made silent and must not start. */
+static int audio_setup(int mute) {
+    char v[8] = "";
+    if (GetEnvironmentVariableA("PCRECOMP_MUTE", v, sizeof v)) mute = v[0] != '0';
+    int ok = native32_session_mute(mute);
+    if (mute && !ok && waveOutGetNumDevs()) {
         fprintf(stderr, "cannot mute the process audio session; pass --sound to run with sound\n");
         return 0;
     }
-    printf("  audio: %s\n", sound ? "on (--sound)" : m == 2 ? "muted (no audio device)"
-                                                    : "muted (--sound to hear it)");
+    printf("  audio: %s\n", !mute ? "on (--mute to silence it)" : ok ? "muted" : "muted (no audio device)");
     return 1;
 }
 
@@ -640,7 +650,8 @@ int main(int argc, char** argv) {
     const char* exe = "work\\swkotor.exe";
     const char* game = "game";
     char exe_full[MAX_PATH], game_full[MAX_PATH];
-    int run = 0, sound = 0;
+    int run = 0, sound = -1;   /* --sound 1, --mute 0, neither -1: on unless headless */
+    setvbuf(stdout, NULL, _IONBF, 0);   /* into a file it is block-buffered, and a crash lost the last lines */
     if (argc == 2 && !strcmp(argv[1], "--selftest-input")) return input_selftest();
     for (int i = 1; i < argc; i++) {
         int n = recomp_trace_arg(argc, argv, i);
@@ -648,6 +659,7 @@ int main(int argc, char** argv) {
         if (n) { i += n - 1; continue; }
         if (!strcmp(argv[i], "--run")) run = 1;
         else if (!strcmp(argv[i], "--sound")) sound = 1;
+        else if (!strcmp(argv[i], "--mute")) sound = 0;
         else if (!strcmp(argv[i], "--headless")) g_headless = 1;
         else if (!strcmp(argv[i], "--modeswitch")) g_modeswitch = 1;
         else if (!strcmp(argv[i], "--gamma")) g_gamma = 1;
@@ -664,13 +676,14 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--native-trace")) native32_trace_native = 1;
         else if (!strcmp(argv[i], "--callbacks")) native32_trace_callbacks = 1;
         else {
-            printf("usage: kotor [--run] [--headless] [--sound] [--modeswitch] [--gamma] [--original] [--private-ini] [--record out.mp4] [--exe work\\swkotor.exe] [--game game]\n"
+            printf("usage: kotor [--run] [--headless] [--sound | --mute] [--modeswitch] [--gamma] [--original] [--private-ini] [--record out.mp4] [--exe work\\swkotor.exe] [--game game]\n"
                    "             [--watchdog S] [--native-trace] [--callbacks]\n");
             input_help();
             recomp_trace_help();
             return argv[i][1] == 'h' || argv[i][2] == 'h' ? 0 : 1;
         }
     }
+    int mute = sound < 0 ? g_headless : !sound;
     GetFullPathNameA(exe, MAX_PATH, exe_full, NULL);
     GetFullPathNameA(game, MAX_PATH, game_full, NULL);
     if (g_headless || g_private_ini_opt) {      /* before the run chdirs into game\ */
@@ -696,7 +709,7 @@ int main(int argc, char** argv) {
         /* The same shims, mute, folder and watchdog around the original code. */
         if (!SetCurrentDirectoryA(game_full)) { fprintf(stderr, "cannot enter %s\n", game_full); return 1; }
         CoInitialize(NULL);
-        if (!audio_setup(sound)) return 1;
+        if (!audio_setup(mute)) return 1;
         if (g_watchdog_s) CloseHandle(CreateThread(NULL, 0, watchdog, NULL, 0, NULL));
         input_start(g_headless);
         return oracle_run(exe_full, KOTOR_IMAGE_BASE, g_shims, (int)(sizeof g_shims / sizeof g_shims[0]), NULL, 0);
@@ -720,7 +733,7 @@ int main(int argc, char** argv) {
      * working directory. */
     if (!SetCurrentDirectoryA(game_full)) { fprintf(stderr, "cannot enter %s\n", game_full); return 1; }
     CoInitialize(NULL);                 /* the game's own CoInitialize then answers S_FALSE */
-    if (!audio_setup(sound)) return 1;  /* fail closed: a run is silent or it does not start */
+    if (!audio_setup(mute)) return 1;  /* fail closed: a run is silent or it does not start */
     if (g_watchdog_s) CloseHandle(CreateThread(NULL, 0, watchdog, NULL, 0, NULL));
     input_start(g_headless);
     printf("  entering 0x%08X\n\n", kotor_entry_va);

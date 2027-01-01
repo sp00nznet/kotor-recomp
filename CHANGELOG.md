@@ -5,6 +5,31 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+To update from 0.1.0, update this folder and pcrecomp, then run `Setup.cmd -Force`: without `-Force` it keeps the
+old build. It stops and says so if pcrecomp is too old.
+
+### Added
+- The log names the extensions the game looks for and the driver does not have, and a GL error
+  pending at frame 60: what two machines need to compare when one draws a menu without buttons (#3).
+- `--mute`, and `PCRECOMP_MUTE=1` or `0` in the environment, which wins over the command line.
+
+### Changed
+- Sound is on. Runs were muted unless `--sound` was given; now only `--headless` runs are, and `--mute`.
+
+### Fixed
+- A crash seconds after the main menu appears, when Windows has no mouse (none attached, or a run
+  started over ssh). DirectInput refuses to open one, the game drops its whole input object and then
+  polls the mouse through null (`0x005E3FAA`); the shipping code does the same. It now gets a mouse
+  that never moves. Clicks come from window messages and the gamepad, and still work.
+- A muted run left the game muted: Windows remembers a mute per program, and `--sound` did not clear
+  it. A run with sound now does, and leaves the volume alone. Reported by @Firestorm808 (#7).
+- `wglGetProcAddress` answers of 1, 2, 3 and -1, which some drivers give for "no such function",
+  reach the game as null. Reported by @Firestorm808 (#4).
+- A missing `dinput8.dll`, `mss32.dll` or `binkw32.dll` export ends the run with its name, not with
+  a call to address 0. Reported by @Firestorm808 (#5).
+- Out of memory while starting a thread or binding the imports ends the run saying so (pcrecomp).
+  Reported by @Firestorm808 (#6).
+
 ## [0.1.0] - 2026-10-24
 
 ### Added

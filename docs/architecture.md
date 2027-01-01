@@ -49,9 +49,11 @@ guest code and is redirected into the lifted body.
   out mid-recording and would resize a real screen. `SetDeviceGammaRamp`
   changes a real monitor's gamma and survives a crash. Both are answered
   "done" without doing anything unless `--modeswitch` / `--gamma` is given.
-- **Muted by default.** The process's own audio session is muted before the
-  game starts, which covers Miles, Bink and anything else. If muting fails the
-  run stops (fail closed). `--sound` turns it off.
+- **Sound is the process's audio session.** `--mute`, and `--headless` without `--sound`,
+  mute it before the game starts, which covers Miles, Bink and anything else. If muting
+  fails the run stops (fail closed). Windows remembers a mute per program, so a run with
+  sound clears it, and leaves the volume alone. `PCRECOMP_MUTE=1` in the environment mutes
+  every run, `PCRECOMP_MUTE=0` none.
 - **The player's files stay theirs.** KotOR rewrites `swkotor.ini` by itself and writes saves
   beside itself. Headless runs (and `--private-ini`) redirect both. The ini goes to
   `work\swkotor.ini`, a fresh copy made at the start of each run, so a test never changes the

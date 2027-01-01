@@ -119,10 +119,28 @@ static void patch_slot(void** vt, int slot, void* fn, void** real) {
 
 static int g_headless_input;
 
-static int g_headless_input;
+/* A mouse that never moves, for when Windows has none: no pointing device
+ * attached, or a run started over ssh (session 0). CreateDevice then answers
+ * REGDB_E_CLASSNOTREG, the game drops its whole input object (0x005E3DC0), and
+ * its next mouse poll (0x005E4050) calls CreateDevice again through the null
+ * it just stored: a crash at the main menu, in the shipping code and the lift
+ * alike. Cursor and clicks come from window messages and do not need this
+ * device. Only the methods the game calls are here (0x005E3DC0..0x005E40B5). */
+static HRESULT WINAPI nm_0(void* d) { (void)d; return DI_OK; }                          /* Release, Acquire, Unacquire */
+static HRESULT WINAPI nm_1(void* d, const void* a) { (void)d; (void)a; return DI_OK; }  /* SetDataFormat */
+static HRESULT WINAPI nm_2(void* d, const void* a, DWORD b) { (void)d; (void)a; (void)b; return DI_OK; }   /* SetProperty, SetCooperativeLevel */
+static HRESULT WINAPI nm_state(void* d, DWORD cb, void* state) { (void)d; memset(state, 0, cb); return DI_OK; }
+static void* const g_no_mouse_vt[32] = { [2] = nm_0, [6] = nm_2, [7] = nm_0, [8] = nm_0, [9] = nm_state,
+                                         [11] = nm_1, [13] = nm_2 };
+static void* const* g_no_mouse = g_no_mouse_vt;
 
 static HRESULT WINAPI hk_CreateDevice(IDirectInput8A* di, REFGUID g, LPDIRECTINPUTDEVICE8A* out, LPUNKNOWN u) {
     HRESULT hr = g_real_create_device(di, g, out, u);
+    if (FAILED(hr) && out && IsEqualGUID(g, &GUID_SysMouse)) {
+        printf("[input] no mouse (0x%08lX): the game gets one that never moves\n", hr);
+        *out = (LPDIRECTINPUTDEVICE8A)&g_no_mouse;
+        return DI_OK;
+    }
     if (SUCCEEDED(hr) && out && *out && IsEqualGUID(g, &GUID_SysKeyboard)) {
         EnterCriticalSection(&g_kq_lock);
         kbd_t* k = keyboard(*out);            /* a reused address keeps its slot */
