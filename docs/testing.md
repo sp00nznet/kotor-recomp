@@ -138,9 +138,11 @@ engine's pixels (1066x600 for a 16:9 window, 800x600 with `--classic`).
 | `menu N` | a line of the settings menu |
 | `warp MODULE` | the console's command, if `swkotor.ini` has `EnableCheats=1`: `danm14aa` is Dantooine's courtyard |
 
-This way the Endar Spire has been played from the first room through three fights, with a save and a load,
-in a wide window and with `--classic`.
+Places are in the engine's pixels, as for `--click`: a 1280x720 window is 1066x600 to it.
+
+This way the Endar Spire has been played from the first room to the end of the fight on the bridge, with saves,
+loads and a level-up, in a wide window. With `--classic` the first fight and the two last ones, from saves.
 
 ## Known gaps
 
-- The later fights and the bridge of the Endar Spire are not played by script yet.
+- The Endar Spire after the bridge is not played by script yet, and no fight is scored by `conformance.py`.
