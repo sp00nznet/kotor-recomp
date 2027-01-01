@@ -6,7 +6,7 @@ worse than `conformance.json`: the milestone count, lift errors, functions with 
 terminator, or unresolvable tail-dispatch labels.
 
 ```
-py -3 tools\conformance.py                          # build\kotor.exe, 240 s
+py -3 tools\conformance.py                          # build\kotor.exe, 330 s
 py -3 tools\conformance.py --host D:\kotor.exe --seconds 300 --update
 ```
 
@@ -49,15 +49,18 @@ posted to the window the game renders into.
 
 | `--click` | Screen | Button |
 |---|---|---|
-| `488,293@3` | main menu | New Game |
-| `180,280@12` | Choose your class | Male Scoundrel (the first portrait) |
-| `180,280@18` | Choose your class | the same portrait again, to confirm |
-| `536,186@25` | Quick / Custom | Quick Character |
-| `555,222@32` | Quick character steps | 1 Portrait |
-| `264,485@39` | Portrait | OK |
-| `555,252@46` | Quick character steps | 2 Name (the screen comes up with a random name) |
-| `272,485@53` | Name | OK |
-| `555,283@60` | Quick character steps | 3 Play |
+| `488,293@5` | main menu | New Game |
+| `180,280@20` | Choose your class | Male Scoundrel (the first portrait) |
+| `180,280@27`, `@34` | Choose your class | the same portrait again, to confirm |
+| `536,186@42`, `@48` | Quick / Custom | Quick Character |
+| `555,222@55` | Quick character steps | 1 Portrait |
+| `264,485@67` | Portrait | OK |
+| `555,252@80` | Quick character steps | 2 Name (the screen comes up with a random name) |
+| `272,485@92` | Name | OK |
+| `555,283@105`, `@125` | Quick character steps | 3 Play |
+
+A slow machine can miss a click, and the next ones then pick another class or stop at a menu, in
+the lifted run and `--original` alike. The repeated clicks are harmless when the first one landed.
 
 To find a button, record a run and pick the coordinates off a frame:
 

@@ -51,8 +51,8 @@ MILESTONES = [
 # Clicks on the 800x600 menus, in seconds after the main menu appears
 # (src/runtime/host.c, --click). The screen each one lands on is in
 # docs/testing.md.
-NEW_GAME = ['488,293@3', '180,280@12', '180,280@18', '536,186@25', '555,222@32',
-            '264,485@39', '555,252@46', '272,485@53', '555,283@60']
+NEW_GAME = ['488,293@5', '180,280@20', '180,280@27', '180,280@34', '536,186@42', '536,186@48',
+            '555,222@55', '264,485@67', '555,252@80', '272,485@92', '555,283@105', '555,283@125']
 
 
 def in_game(out):
@@ -89,8 +89,8 @@ def lift_health():
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--update', action='store_true', help='accept this run as the baseline')
-    ap.add_argument('--seconds', type=int, default=240,
-                    help='headless run length (the Endar Spire loads about 2 minutes in)')
+    ap.add_argument('--seconds', type=int, default=330,
+                    help='headless run length (the Endar Spire loads 3 to 4 minutes in)')
     ap.add_argument('--host', default=HOST, help='the host to run (default build/kotor.exe)')
     args = ap.parse_args()
     if not (os.path.exists(args.host) and os.path.isdir(os.path.join(ROOT, 'game'))):

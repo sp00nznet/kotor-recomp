@@ -21,9 +21,10 @@ old build. It stops and says so if pcrecomp is too old.
   started over ssh). DirectInput refuses to open one, the game drops its whole input object and then
   polls the mouse through null (`0x005E3FAA`); the shipping code does the same. It now gets a mouse
   that never moves. Clicks come from window messages and the gamepad, and still work.
-- A crash while the first area loads, on a driver whose `glGetString` answers null for the shader
-  error string (Mesa does). The game reads that answer unchecked (`0x0047A2CE`), in the shipping
-  code too; it now gets an empty string.
+- A crash while the first area loads, on a driver that holds to WGL's rule of one pixel format per
+  context (Mesa does; the shipping code crashes there too). The game's pbuffers have another format
+  than its window; they are now made in the window's when the driver refuses. A context switch that
+  still fails is logged and leaves the old context in place, not none.
 - A muted run left the game muted: Windows remembers a mute per program, and `--sound` did not clear
   it. A run with sound now does, and leaves the volume alone. Reported by @Firestorm808 (#7).
 - `wglGetProcAddress` answers of 1, 2, 3 and -1, which some drivers give for "no such function",

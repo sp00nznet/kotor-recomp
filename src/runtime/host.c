@@ -479,35 +479,63 @@ static void print_gl(void) {
 static BOOL WINAPI no_swap_interval(int n) { (void)n; return TRUE; }
 static int WINAPI no_get_swap_interval(void) { return 1; }
 
+/* The game renders into pbuffers it makes in a single-buffered format
+ * (0x00426560) with the context of its double-buffered window. WGL only
+ * promises that to work with one format, and a strict driver (Mesa) refuses it
+ * with ERROR_INVALID_PIXEL_FORMAT. That also left the thread with no context:
+ * the shipping code then crashed in the first area on glGetString's null
+ * (0x0047A2CE). A pbuffer the context refuses is made again in the window's
+ * own format. */
+static HANDLE (WINAPI *g_pb_create)(HDC, int, int, int, const int*);
+
+static HANDLE WINAPI hk_CreatePbuffer(HDC dc, int fmt, int w, int h, const int* attr) {
+    HDC (WINAPI *get_dc)(HANDLE) = (HDC (WINAPI*)(HANDLE))wglGetProcAddress("wglGetPbufferDCARB");
+    int (WINAPI *release_dc)(HANDLE, HDC) = (int (WINAPI*)(HANDLE, HDC))wglGetProcAddress("wglReleasePbufferDCARB");
+    BOOL (WINAPI *destroy)(HANDLE) = (BOOL (WINAPI*)(HANDLE))wglGetProcAddress("wglDestroyPbufferARB");
+    HANDLE pb = g_pb_create(dc, fmt, w, h, attr), own;
+    HDC cur = wglGetCurrentDC(), pd;
+    HGLRC rc = wglGetCurrentContext();
+    if (!pb || !rc || !get_dc || !release_dc || !destroy || !(pd = get_dc(pb))) return pb;
+    BOOL ok = wglMakeCurrent(pd, rc);
+    wglMakeCurrent(cur, rc);
+    release_dc(pb, pd);
+    if (ok) return pb;
+    own = g_pb_create(dc, GetPixelFormat(cur), w, h, attr);
+    printf("[host] pbuffer %dx%d: the context refuses format %d, the window's %d %s\n", w, h, fmt, GetPixelFormat(cur),
+           own ? "instead" : "cannot be used either");
+    if (!own) return pb;
+    destroy(pb);
+    return own;
+}
+
 static void shim_wglGetProcAddress(void) {
     const char* name = (const char*)(uintptr_t)ARG(0);
     PROC p = wglGetProcAddress(name);
     if ((uintptr_t)p + 1 <= 4) p = NULL;      /* -1, 0, 1, 2, 3 */
     if (!p && name && !strcmp(name, "wglSwapIntervalEXT")) p = (PROC)no_swap_interval;
     if (!p && name && !strcmp(name, "wglGetSwapIntervalEXT")) p = (PROC)no_get_swap_interval;
+    if (p && name && !strcmp(name, "wglCreatePbufferARB")) {
+        *(PROC*)&g_pb_create = p;
+        p = (PROC)hk_CreatePbuffer;
+    }
     g_eax = (uint32_t)(uintptr_t)p;
     g_esp += 4 + 1 * 4;
 }
 
-/* glGetString may answer null, for a name the driver does not take or with no
- * context on the thread. The game reads the answer without a look: the error
- * string after it loads a shader (0x0047A2CE), which Mesa gives as null, so the
- * shipping code crashed in the first area. It gets an empty string. */
-static void shim_glGetString(void) {
-    typedef const unsigned char* (WINAPI *get_string_t)(unsigned);
-    static get_string_t real;
-    static LONG printed;
-    if (!real) real = (get_string_t)native_proc("opengl32.dll", "glGetString");
-    const unsigned char* s = real(ARG(0));
-    if (!s && !InterlockedExchange(&printed, 1))
-        printf("[host] glGetString(0x%04X) gave null (context %p): an empty string instead\n", ARG(0), (void*)wglGetCurrentContext());
-    g_eax = (uint32_t)(uintptr_t)(s ? s : (const unsigned char*)"");
-    g_esp += 4 + 1 * 4;
-}
-
+/* A failure leaves no context current, and everything the game then draws or
+ * loads is lost without a word: put the old one back and say so. */
 static void shim_wglMakeCurrent(void) {
-    static LONG printed;
+    static LONG printed, failed;
+    HDC dc = wglGetCurrentDC();
+    HGLRC rc = wglGetCurrentContext();
     g_eax = wglMakeCurrent((HDC)(uintptr_t)ARG(0), (HGLRC)(uintptr_t)ARG(1));
+    if (!g_eax) {
+        DWORD e = GetLastError();
+        if (rc) wglMakeCurrent(dc, rc);
+        if (InterlockedIncrement(&failed) <= 10)
+            printf("[host] wglMakeCurrent failed (error %lu) at frame %ld\n", e, g_frames);
+        SetLastError(e);
+    }
     if (g_eax && ARG(1) && !InterlockedExchange(&printed, 1)) print_gl();
     g_esp += 4 + 2 * 4;
 }
@@ -547,7 +575,6 @@ static native32_shim_t g_shims[] = {
     { "SwapBuffers", shim_SwapBuffers },
     { "wglGetProcAddress", shim_wglGetProcAddress },
     { "wglMakeCurrent", shim_wglMakeCurrent },
-    { "glGetString", shim_glGetString },
     { "ExitProcess", shim_ExitProcess },
     { "TerminateProcess", shim_TerminateProcess },
     { "ChangeDisplaySettingsA", shim_ChangeDisplaySettingsA },
