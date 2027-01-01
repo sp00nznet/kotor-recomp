@@ -34,6 +34,7 @@
 #include <string.h>
 
 #include "input.h"
+#include "remaster.h"
 
 /* ---- injected keys -----------------------------------------------------------
  * A real key press lands in the buffer of every keyboard device an application
@@ -167,7 +168,7 @@ void input_on_directinput(void* di8) {
 
 /* ---- the window and the cursor ------------------------------------------------- */
 static volatile HWND g_hwnd;
-static POINT g_cursor = { 400, 300 };       /* client coordinates, top-left origin */
+static POINT g_cursor = { 400, 300 };       /* the game's pixels, top-left origin */
 
 /* A hidden window is never activated or focused, and the game keys its world
  * input off WM_SETFOCUS (0x004028C6 -> 0x005EDA10(1, 0)) and WM_ACTIVATEAPP
@@ -202,8 +203,9 @@ int input_set_cursor(int x, int y) {
     POINT p = { x, y };
     if (!g_headless_input) return 0;
     if (h && ScreenToClient(h, &p)) {
-        g_cursor = p;
         PostMessageA(h, WM_MOUSEMOVE, 0, MAKELPARAM(p.x, p.y));
+        remaster_from_client(&p);
+        g_cursor = p;
     }
     return 1;
 }
@@ -213,23 +215,32 @@ static void mouse_move(int x, int y) {
     RECT rc;
     if (!h) return;
     if (GetClientRect(h, &rc)) {
+        POINT end = { rc.right - 1, rc.bottom - 1 };
+        remaster_from_client(&end);
+        rc.right = end.x + 1, rc.bottom = end.y + 1;
         x = x < 0 ? 0 : x >= rc.right ? rc.right - 1 : x;
         y = y < 0 ? 0 : y >= rc.bottom ? rc.bottom - 1 : y;
     }
     g_cursor.x = x, g_cursor.y = y;
-    PostMessageA(h, WM_MOUSEMOVE, 0, MAKELPARAM(x, y));
+    POINT c = g_cursor;
+    remaster_to_client(&c);
+    PostMessageA(h, WM_MOUSEMOVE, 0, MAKELPARAM(c.x, c.y));
     if (IsWindowVisible(h) && GetForegroundWindow() == h) {   /* a shown window: the real cursor too */
-        POINT p = g_cursor;
+        POINT p = c;
         ClientToScreen(h, &p);
         SetCursorPos(p.x, p.y);
     }
 }
 
-static void mouse_button(int down) {
+static void mouse_press(int right, int down) {
     HWND h = g_hwnd;
-    if (h) PostMessageA(h, down ? WM_LBUTTONDOWN : WM_LBUTTONUP, down ? MK_LBUTTON : 0,
-                        MAKELPARAM(g_cursor.x, g_cursor.y));
+    POINT c = g_cursor;
+    remaster_to_client(&c);
+    UINT m = right ? (down ? WM_RBUTTONDOWN : WM_RBUTTONUP) : down ? WM_LBUTTONDOWN : WM_LBUTTONUP;
+    if (h) PostMessageA(h, m, !down ? 0 : right ? MK_RBUTTON : MK_LBUTTON, MAKELPARAM(c.x, c.y));
 }
+
+static void mouse_button(int down) { mouse_press(0, down); }
 
 /* ---- the script ---------------------------------------------------------------- */
 #define MAX_EVENTS 1024
@@ -299,6 +310,85 @@ static DWORD WINAPI script_thread(LPVOID unused) {
     return 0;
 }
 
+typedef struct { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } pad_t;   /* XINPUT_GAMEPAD */
+
+/* --remote FILE: a run steered while it goes. Lines appended to FILE are done
+ * in order as they come: `click X Y`, `rclick X Y`, `move X Y`, `key NAME [ms]`,
+ * `pad NAME [ms]` (with --gamepad), `talk S` (reply 1 until the world is back),
+ * `size W H` (the window), `menu N` (a line of the settings), `wait MS`, `shot FILE.bmp` (the next frame, the window as it is). */
+static char g_remote[MAX_PATH];
+static char g_shot[MAX_PATH];
+static volatile LONG g_shot_due;
+
+const char* input_shot_due(void) { return InterlockedExchange(&g_shot_due, 0) ? g_shot : NULL; }
+
+static pad_t g_remote_pad;
+static const struct { const char* name; WORD bit; } k_pad_names[] = {
+    { "UP", 1 }, { "DOWN", 2 }, { "LEFT", 4 }, { "RIGHT", 8 }, { "START", 0x10 }, { "BACK", 0x20 },
+    { "LB", 0x100 }, { "RB", 0x200 }, { "A", 0x1000 }, { "B", 0x2000 }, { "X", 0x4000 }, { "Y", 0x8000 } };
+
+static void remote_pad(const char* name, int down) {
+    short v = down ? 32767 : 0;
+    for (size_t i = 0; i < sizeof k_pad_names / sizeof k_pad_names[0]; i++)
+        if (!strcmp(name, k_pad_names[i].name)) g_remote_pad.buttons = down ? g_remote_pad.buttons | k_pad_names[i].bit : g_remote_pad.buttons & ~k_pad_names[i].bit;
+    if (!strcmp(name, "LT")) g_remote_pad.lt = down ? 255 : 0;
+    if (!strcmp(name, "RT")) g_remote_pad.rt = down ? 255 : 0;
+    if (!strcmp(name, "LSUP")) g_remote_pad.ly = v;
+    if (!strcmp(name, "LSDOWN")) g_remote_pad.ly = -v;
+    if (!strcmp(name, "LSLEFT")) g_remote_pad.lx = -v;
+    if (!strcmp(name, "LSRIGHT")) g_remote_pad.lx = v;
+}
+
+static DWORD WINAPI remote_thread(LPVOID unused) {
+    (void)unused;
+    long at = 0;
+    for (;; Sleep(20)) {
+        char line[MAX_PATH + 32], name[32];
+        int x, y;
+        FILE* f = fopen(g_remote, "rb");
+        if (!f) continue;
+        fseek(f, at, SEEK_SET);
+        int whole = fgets(line, sizeof line, f) && strchr(line, '\n');
+        if (whole) at = ftell(f);
+        fclose(f);
+        if (!whole) continue;
+        line[strcspn(line, "\r\n")] = 0;
+        printf("[remote] %s\n", line);
+        if (sscanf(line, "click %d %d", &x, &y) == 2 || sscanf(line, "rclick %d %d", &x, &y) == 2) {
+            int right = line[0] == 'r';
+            mouse_move(x, y);
+            Sleep(120);
+            mouse_press(right, 1);
+            Sleep(120);
+            mouse_press(right, 0);
+        } else if (sscanf(line, "move %d %d", &x, &y) == 2) {
+            mouse_move(x, y);
+        } else if (sscanf(line, "key %31s %d", name, &x) >= 1) {
+            DWORD dik = dik_from_name(name, strlen(name));
+            if (sscanf(line, "key %*s %d", &x) != 1) x = 100;
+            if (dik) key_event(dik, 1), Sleep(x), key_event(dik, 0);
+        } else if (sscanf(line, "pad %31s %d", name, &x) >= 1) {
+            if (sscanf(line, "pad %*s %d", &x) != 1) x = 100;
+            remote_pad(name, 1), Sleep(x), remote_pad(name, 0);
+        } else if (sscanf(line, "wait %d", &x) == 1) {
+            Sleep(x);
+        } else if (sscanf(line, "talk %d", &x) == 1) {          /* reply 1 until the dialogue is over, x s at most */
+            for (DWORD end = GetTickCount() + x * 1000, calm = 0; GetTickCount() < end && calm < 3; Sleep(400))
+                if (remaster_in_menu()) calm = 0, key_event(DIK_1, 1), Sleep(100), key_event(DIK_1, 0);
+                else calm++;
+            printf("[remote] %s\n", remaster_in_menu() ? "still talking" : "in the world");
+        } else if (sscanf(line, "size %d %d", &x, &y) == 2) {
+            remaster_test("size", x, y);
+        } else if (sscanf(line, "menu %d", &x) == 1) {
+            remaster_test("menu", x, 0);
+        } else if (!strncmp(line, "shot ", 5)) {
+            strncpy(g_shot, line + 5, sizeof g_shot - 1);
+            InterlockedExchange(&g_shot_due, 1);
+            for (int i = 0; g_shot_due && i < 500; i++) Sleep(20);
+        }
+    }
+}
+
 /* The music opens before the menu is drawn: under --original by over 12 s,
  * and a click posted before the first frame has no window to go to. So the
  * clock starts at the first frame presented after the music (input_on_frame). */
@@ -312,7 +402,6 @@ void input_area_up(void) {
 
 /* ---- the gamepad ----------------------------------------------------------------
  * Mapping: docs/gamepad.md. Keys are the game's defaults from keymap.2da. */
-typedef struct { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } pad_t;   /* XINPUT_GAMEPAD */
 typedef DWORD (WINAPI *xinput_get_state_t)(DWORD, void*);
 
 #define PAD_STICK_DEADZONE 9000      /* of 32767: a resting stick reads up to ~7800 */
@@ -338,14 +427,35 @@ static const struct { WORD mask; DWORD dik; int click; } g_pad_buttons[] = {
 
 /* One poll's worth of the mapping, with no Windows in it, so input_selftest()
  * can drive it: the pad's state in, key / button / cursor events out. */
-typedef struct { WORD prev; int held[6]; double cx, cy; } pad_state_t;
+typedef struct { WORD prev; int held[6]; double cx, cy; int dir, wait; } pad_state_t;
 typedef struct {
     void (*key)(DWORD dik, int down);
     void (*button)(int down);
     void (*move)(int dx, int dy);
+    void (*nav)(int dir);                /* to the next button that way: 1 up, 2 down, 3 left, 4 right; 5, 6: text up, down */
 } pad_out_t;
 
-static void pad_step(const pad_t* p, pad_state_t* st, const pad_out_t* out) {
+#define PAD_REPEAT_FIRST 45          /* ticks a direction is held before it repeats, and between repeats */
+#define PAD_REPEAT       14
+
+/* In a menu the D-pad and the left stick go from button to button. Returns the
+ * pad without what that used. */
+static pad_t pad_menu(const pad_t* in, pad_state_t* st, const pad_out_t* out) {
+    pad_t p = *in;
+    int big = abs(p.lx) > abs(p.ly) ? p.lx : p.ly, stick = abs(big) > 2 * PAD_STICK_DEADZONE;
+    int dir = p.buttons & 1 ? 1 : p.buttons & 2 ? 2 : p.buttons & 4 ? 3 : p.buttons & 8 ? 4
+            : p.lt > PAD_TRIGGER_ON ? 5 : p.rt > PAD_TRIGGER_ON ? 6 : !stick ? 0 : big == p.lx ? (big < 0 ? 3 : 4) : big > 0 ? 1 : 2;
+    if (dir != st->dir) st->dir = dir, st->wait = 0;
+    if (dir && (st->wait == 0 || (st->wait >= PAD_REPEAT_FIRST && (st->wait - PAD_REPEAT_FIRST) % PAD_REPEAT == 0))) out->nav(dir);
+    st->wait++;
+    p.buttons &= ~0xF;
+    p.lx = p.ly = p.lt = p.rt = 0;
+    return p;
+}
+
+static void pad_step(const pad_t* p, pad_state_t* st, const pad_out_t* out, int menu) {
+    pad_t left;
+    if (menu) left = pad_menu(p, st, out), p = &left;
     const struct { int want; DWORD dik; } axes[6] = {
         { p->ly > PAD_STICK_DEADZONE, DIK_W },     /* ActionUp */
         { p->ly < -PAD_STICK_DEADZONE, DIK_S },    /* ActionDown */
@@ -375,23 +485,32 @@ static void pad_step(const pad_t* p, pad_state_t* st, const pad_out_t* out) {
 }
 
 static void pad_move(int dx, int dy) { mouse_move(g_cursor.x + dx, g_cursor.y + dy); }
-static const pad_out_t g_pad_out = { key_event, mouse_button, pad_move };
+static volatile LONG g_nav;
+static void pad_nav(int dir) { InterlockedExchange(&g_nav, dir); }
+static const pad_out_t g_pad_out = { key_event, mouse_button, pad_move, pad_nav };
+
+int input_nav_due(int* x, int* y) {
+    *x = g_cursor.x, *y = g_cursor.y;
+    return (int)InterlockedExchange(&g_nav, 0);
+}
+void input_nav_to(int x, int y) { mouse_move(x, y); }
+
 
 static DWORD WINAPI gamepad_thread(LPVOID unused) {
     (void)unused;
     HMODULE x = LoadLibraryA("xinput1_4.dll");
     if (!x) x = LoadLibraryA("xinput9_1_0.dll");
     xinput_get_state_t get = x ? (xinput_get_state_t)GetProcAddress(x, "XInputGetState") : NULL;
-    if (!get) { printf("[gamepad] no XInput on this system\n"); return 0; }
+    if (!get && !g_remote[0]) { printf("[gamepad] no XInput on this system\n"); return 0; }
     struct { DWORD packet; pad_t pad; } xs;
     pad_state_t st = { 0 };
     int connected = -1;
     for (;;) {
         Sleep(8);
-        int ok = get(0, &xs) == ERROR_SUCCESS;
+        int ok = g_remote[0] || get(0, &xs) == ERROR_SUCCESS;
         if (ok != connected) { printf("[gamepad] %s\n", ok ? "connected" : "not connected"); fflush(stdout); connected = ok; }
         if (!ok) memset(&xs, 0, sizeof xs);       /* unplugged: everything is released */
-        pad_step(&xs.pad, &st, &g_pad_out);
+        pad_step(g_remote[0] ? &g_remote_pad : &xs.pad, &st, &g_pad_out, g_remaster && remaster_in_menu());
     }
 }
 
@@ -402,12 +521,14 @@ static void t_key(DWORD dik, int down) { _snprintf(g_log + strlen(g_log), 32, "k
 static void t_button(int down) { strcat(g_log, down ? "bd " : "bu "); }
 static int g_mx, g_my;
 static void t_move(int dx, int dy) { g_mx += dx, g_my += dy; }
+static void t_nav(int dir) { _snprintf(g_log + strlen(g_log), 8, "n%d ", dir); }
 
 int input_selftest(void) {
-    pad_out_t o = { t_key, t_button, t_move };
+    pad_out_t o = { t_key, t_button, t_move, t_nav };
     pad_state_t st = { 0 };
     pad_t p = { 0 };
-#define STEP(expect) do { g_log[0] = 0; pad_step(&p, &st, &o); \
+    int menu = 0;
+#define STEP(expect) do { g_log[0] = 0; pad_step(&p, &st, &o, menu); \
         if (strcmp(g_log, expect)) { printf("input selftest: got \"%s\", want \"%s\" (line %d)\n", g_log, expect, __LINE__); return 1; } } while (0)
     STEP("");                                            /* at rest: nothing */
     p.ly = 7000; STEP("");                               /* inside the deadzone */
@@ -426,6 +547,12 @@ int input_selftest(void) {
         printf("input selftest: cursor moved %d,%d in 10 ticks, want ~120,120\n", g_mx, g_my);
         return 1;
     }
+    memset(&p, 0, sizeof p); menu = 1;
+    p.buttons = 2; STEP("n2 "); STEP("");                /* in a menu, D-pad down: once */
+    for (int i = 2; i < PAD_REPEAT_FIRST; i++) STEP("");
+    STEP("n2 ");                                         /* held: again */
+    p.buttons = 0x1000; p.lx = 32000; STEP("n4 bd ");    /* the stick does the same */
+    p.buttons = 0; p.lx = 0; STEP("bu ");
 #undef STEP
     char* a1[] = { "kotor", "--key", "W@a30:3000", "--click", "488,293@3", "--key", "Q@x", "--key", "1@a60..72/6" };
     int n0 = g_nev;
@@ -474,6 +601,7 @@ int input_arg(int argc, char** argv, int i) {
     const char* a = argv[i];
     if (!strcmp(a, "--gamepad")) { g_gamepad = 1; return 1; }
     if (!strcmp(a, "--no-gamepad")) { g_gamepad = 0; return 1; }
+    if (!strcmp(a, "--remote") && i + 1 < argc) return GetFullPathNameA(argv[i + 1], MAX_PATH, g_remote, NULL) ? 2 : 0;
     if (i + 1 >= argc || (strcmp(a, "--click") && strcmp(a, "--key"))) return 0;
     const char* v = argv[i + 1];
     const char* at = strchr(v, '@');
@@ -499,7 +627,7 @@ int input_arg(int argc, char** argv, int i) {
 }
 
 void input_help(void) {
-    printf("  input: [--click x,y@s]... [--key NAME@s[:hold_ms]]... [--gamepad | --no-gamepad]\n"
+    printf("  input: [--click x,y@s]... [--key NAME@s[:hold_ms]]... [--gamepad | --no-gamepad] [--remote FILE]\n"
            "         times are seconds after the main menu appears, or a<seconds> after an area loads;\n"
            "         a range repeats: 1@a60..330/6 presses 1 every 6 s from 60 to 330\n"
            "         keys: A-Z 0-9 F1-F10 SPACE ESC\n"
@@ -512,6 +640,7 @@ void input_start(int headless) {
     g_menu_up = CreateEventA(NULL, TRUE, FALSE, NULL);
     g_area_up = CreateEventA(NULL, TRUE, FALSE, NULL);
     if (g_nev) CloseHandle(CreateThread(NULL, 0, script_thread, NULL, 0, NULL));
+    if (g_remote[0]) CloseHandle(CreateThread(NULL, 0, remote_thread, NULL, 0, NULL));
     if (g_gamepad == 1 || (g_gamepad == -1 && !headless))
         CloseHandle(CreateThread(NULL, 0, gamepad_thread, NULL, 0, NULL));
 }

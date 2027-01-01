@@ -24,6 +24,14 @@ void input_menu_up(void);
 /* The first frame after an area (modules\*.rim) loaded: the clock for a-times. */
 void input_area_up(void);
 
+/* --remote asked for a picture of this frame: its file, once; else NULL. */
+const char* input_shot_due(void);
+
+/* The pad asked for the next button: 1 up, 2 down, 3 left, 4 right, or 0; and
+ * the cursor it starts from, in the game's pixels. The answer. */
+int input_nav_due(int* x, int* y);
+void input_nav_to(int x, int y);
+
 /* Start the script and gamepad threads. headless: no gamepad unless --gamepad. */
 void input_start(int headless);
 
