@@ -30,6 +30,33 @@ rebinding a key in the game's options moves it off the pad too.
 | Back | change party leader (ChangeChar) | Tab |
 | Start | the game menu | Escape |
 
+## In menus
+
+While a menu, a message or a container is open the pad moves between its buttons, so none of it needs a
+mouse:
+
+| Pad | |
+|---|---|
+| D-pad, left stick | to the next button that way; held, it repeats. In a list it goes row by row, on a slider left and right change it |
+| A | press it |
+| B | back / close |
+| LT / RT | scroll a text up / down |
+| Right stick | the cursor, as before |
+
+In a conversation up and down pick the reply and A says it. `--classic` has none of this: there the D-pad is
+1 to 4 everywhere and the right stick does the menus.
+
+## Other buttons
+
+`kotor.ini` beside the program has a `[pad]` section with every button and its default. Take the `;` off a
+line and give it another key, or `CLICK`:
+
+```
+[pad]
+X=T
+RB=CLICK
+```
+
 ## Tuning
 
 The knobs are at the top of the gamepad section of `src/runtime/input.c`:
@@ -56,5 +83,5 @@ file. `kotor.exe --selftest-input` checks it.
 
 - Walking with the left stick is digital (the game has no analog movement), so a light push
   walks at full speed.
-- The menus have no pad navigation of their own; the cursor and A do it.
+- No real controller has been tried yet: the checks send the pad's state by script.
 - Rumble, and more than one pad.

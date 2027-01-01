@@ -35,6 +35,7 @@
 
 #include "input.h"
 #include "remaster.h"
+#include "present/present.h"
 
 /* ---- injected keys -----------------------------------------------------------
  * A real key press lands in the buffer of every keyboard device an application
@@ -250,7 +251,7 @@ static int g_nev;
 
 static const struct { const char* name; DWORD dik; } g_keys[] = {
     { "ESCAPE", DIK_ESCAPE }, { "ESC", DIK_ESCAPE }, { "SPACE", DIK_SPACE }, { "TAB", DIK_TAB },
-    { "ENTER", DIK_RETURN }, { "RETURN", DIK_RETURN }, { "LSHIFT", DIK_LSHIFT }, { "LCTRL", DIK_LCONTROL },
+    { "GRAVE", DIK_GRAVE }, { "ENTER", DIK_RETURN }, { "RETURN", DIK_RETURN }, { "LSHIFT", DIK_LSHIFT }, { "LCTRL", DIK_LCONTROL },
     { "DELETE", DIK_DELETE }, { "UP", DIK_UP }, { "DOWN", DIK_DOWN }, { "LEFT", DIK_LEFT }, { "RIGHT", DIK_RIGHT },
     { "A", DIK_A }, { "B", DIK_B }, { "C", DIK_C }, { "D", DIK_D }, { "E", DIK_E }, { "F", DIK_F },
     { "G", DIK_G }, { "H", DIK_H }, { "I", DIK_I }, { "J", DIK_J }, { "K", DIK_K }, { "L", DIK_L },
@@ -381,6 +382,8 @@ static DWORD WINAPI remote_thread(LPVOID unused) {
             remaster_test("size", x, y);
         } else if (sscanf(line, "menu %d", &x) == 1) {
             remaster_test("menu", x, 0);
+        } else if (sscanf(line, "warp %31s", name) == 1) {
+            remaster_warp(name);
         } else if (!strncmp(line, "shot ", 5)) {
             strncpy(g_shot, line + 5, sizeof g_shot - 1);
             InterlockedExchange(&g_shot_due, 1);
@@ -410,20 +413,37 @@ typedef DWORD (WINAPI *xinput_get_state_t)(DWORD, void*);
 
 static int g_gamepad = -1;           /* -1: default (on unless headless) */
 
-static const struct { WORD mask; DWORD dik; int click; } g_pad_buttons[] = {
-    { 0x1000, 0, 1 },                 /* A: left click */
-    { 0x2000, DIK_ESCAPE, 0 },        /* B: back / close */
-    { 0x4000, DIK_R, 0 },             /* X: DefaultAction */
-    { 0x8000, DIK_SPACE, 0 },         /* Y: Pause */
-    { 0x0100, DIK_Q, 0 },             /* LB: SelectPrev (target) */
-    { 0x0200, DIK_E, 0 },             /* RB: SelectNext */
-    { 0x0004, DIK_1, 0 },             /* D-pad left: TargetLeftAct / reply 1 */
-    { 0x0001, DIK_2, 0 },             /* D-pad up: TargetMiddleAct / reply 2 */
-    { 0x0008, DIK_3, 0 },             /* D-pad right: TargetRightAct / reply 3 */
-    { 0x0002, DIK_4, 0 },             /* D-pad down: PersonalPowerAct / reply 4 */
-    { 0x0020, DIK_TAB, 0 },           /* Back: ChangeChar (party leader) */
-    { 0x0010, DIK_ESCAPE, 0 },        /* Start: the game menu */
+static struct { const char* name; WORD mask; DWORD dik; int click; } g_pad_buttons[] = {
+    { "A", 0x1000, 0, 1 },                 /* left click */
+    { "B", 0x2000, DIK_ESCAPE, 0 },        /* back / close */
+    { "X", 0x4000, DIK_R, 0 },             /* DefaultAction */
+    { "Y", 0x8000, DIK_SPACE, 0 },         /* Pause */
+    { "LB", 0x0100, DIK_Q, 0 },            /* SelectPrev (target) */
+    { "RB", 0x0200, DIK_E, 0 },            /* SelectNext */
+    { "LEFT", 0x0004, DIK_1, 0 },          /* TargetLeftAct / reply 1 */
+    { "UP", 0x0001, DIK_2, 0 },            /* TargetMiddleAct / reply 2 */
+    { "RIGHT", 0x0008, DIK_3, 0 },         /* TargetRightAct / reply 3 */
+    { "DOWN", 0x0002, DIK_4, 0 },          /* PersonalPowerAct / reply 4 */
+    { "BACK", 0x0020, DIK_TAB, 0 },        /* ChangeChar (party leader) */
+    { "START", 0x0010, DIK_ESCAPE, 0 },    /* the game menu */
 };
+
+/* kotor.ini's [pad] gives a button another key: X=T, or CLICK. 0: no such key. */
+static int pad_map(size_t i, const char* key) {
+    int click = !_stricmp(key, "CLICK");
+    DWORD dik = click ? 0 : dik_from_name(key, strlen(key));
+    if (!click && !dik) return 0;
+    g_pad_buttons[i].dik = dik, g_pad_buttons[i].click = click;
+    return 1;
+}
+
+static void pad_settings(void) {
+    char key[32];
+    for (size_t i = 0; i < sizeof g_pad_buttons / sizeof g_pad_buttons[0]; i++) {
+        present_ini_get("pad", g_pad_buttons[i].name, "", key, sizeof key);
+        if (key[0] && !pad_map(i, key)) printf("[gamepad] kotor.ini: %s=%s is no key\n", g_pad_buttons[i].name, key);
+    }
+}
 
 /* One poll's worth of the mapping, with no Windows in it, so input_selftest()
  * can drive it: the pad's state in, key / button / cursor events out. */
@@ -505,6 +525,7 @@ static DWORD WINAPI gamepad_thread(LPVOID unused) {
     struct { DWORD packet; pad_t pad; } xs;
     pad_state_t st = { 0 };
     int connected = -1;
+    if (g_remaster) pad_settings();
     for (;;) {
         Sleep(8);
         int ok = g_remote[0] || get(0, &xs) == ERROR_SUCCESS;
@@ -553,6 +574,12 @@ int input_selftest(void) {
     STEP("n2 ");                                         /* held: again */
     p.buttons = 0x1000; p.lx = 32000; STEP("n4 bd ");    /* the stick does the same */
     p.buttons = 0; p.lx = 0; STEP("bu ");
+    menu = 0;
+    if (!pad_map(2, "t") || pad_map(2, "nokey") || !pad_map(3, "click")) { printf("input selftest: [pad]\n"); return 1; }
+    p.buttons = 0x4000; STEP("k14d ");                   /* X is T now */
+    p.buttons = 0x8000; STEP("k14u bd ");                /* and Y a click */
+    p.buttons = 0; STEP("bu ");
+    pad_map(2, "R"), pad_map(3, "SPACE");
 #undef STEP
     char* a1[] = { "kotor", "--key", "W@a30:3000", "--click", "488,293@3", "--key", "Q@x", "--key", "1@a60..72/6" };
     int n0 = g_nev;

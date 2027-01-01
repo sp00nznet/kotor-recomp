@@ -165,6 +165,19 @@ void sub_00420F20(void) {
     g_save_picture = 0;
 }
 
+/* 0x00426230(vertices, 12, ..., count): draws a patch of grass, cdecl. Two of
+ * its three callers, the ones for a driver without vertex programs, give the address of the object's field +0x40 for the vertices,
+ * which are at the pointer in +0x38: streaks across the sky, or no grass. Those
+ * two are known by the third argument, the address of the next field. */
+static int g_grass = 1;                  /* [kotor] grass */
+void lift_00426230(void);
+void sub_00426230(void) {
+    uint32_t field = ARG(0);
+    if (g_trace) printf("[remaster] grass %08X %u %08X, %u\n", ARG(0), ARG(1), ARG(2), ARG(5));
+    if (g_remaster && g_grass && ARG(2) == field + 4) ARG(0) = MEM32(field - 8);
+    lift_00426230();
+}
+
 /* ---- GL's own functions, looked up where they are used ------------------------------ */
 
 static void* gl(const char* name) { return (void*)GetProcAddress(GetModuleHandleA("opengl32.dll"), name); }
@@ -463,6 +476,7 @@ static uint32_t power_of_two(uint32_t n) {
     return p;
 }
 
+static void warp(void);
 static void screen_textures(void) {
     static uint32_t ew, eh;                            /* asked every frame: the engine sets its mode in five places */
     if (ew == ENG_W && eh == ENG_H) return;
@@ -538,6 +552,7 @@ void remaster_on_frame(HWND w) {
     *(float*)(uintptr_t)0x007A3C64u = (float)g_cap;
     follow_window();
     screen_textures();
+    warp();
     if (!(dir = input_nav_due(&x, &y))) return;
     if (g_trace) {
         uint32_t a = app_state(), gui = MEM32(0x007A39F4u);
@@ -797,8 +812,16 @@ static const char k_ini_defaults[] =
     "interface_lines=600\r\n"
     "; frames a second at most, 0: no limit. Above 60 a fight can leave the player unable to move\r\n"
     "frame_cap=60\r\n"
+    "; 1: grass with any driver; 0: as the original, none where the driver has no vertex programs\r\n"
+    "grass=1\r\n"
     "; 1: borderless fullscreen (F11 and Alt+Enter switch)\r\n"
-    "fullscreen=0\r\n";
+    "fullscreen=0\r\n"
+    "\r\n"
+    "; The gamepad's buttons: a key's name (A-Z, 0-9, F1-F10, SPACE, TAB, ESCAPE, ENTER, ...) or CLICK.\r\n"
+    "; Take the ; off a line to use it. In menus the D-pad moves between buttons whatever it is here.\r\n"
+    "[pad]\r\n"
+    ";A=CLICK\r\n;B=ESCAPE\r\n;X=R\r\n;Y=SPACE\r\n;LB=Q\r\n;RB=E\r\n"
+    ";LEFT=1\r\n;UP=2\r\n;RIGHT=3\r\n;DOWN=4\r\n;BACK=TAB\r\n;START=ESCAPE\r\n";
 
 enum { ID_WIDESCREEN = 1, ID_LINES, ID_CAP = ID_LINES + 3 };      /* ID_LINES + n, ID_CAP + n */
 static const struct { int lines; const char* name; } k_lines[] = {
@@ -819,6 +842,22 @@ static void title_command(int id) {
     if (id == ID_WIDESCREEN) present_ini_set_int(SECTION, "widescreen", g_widescreen ^= 1);
     else if (id >= ID_LINES && id < ID_LINES + 3) present_ini_set_int(SECTION, "interface_lines", g_lines = k_lines[id - ID_LINES].lines);
     else if (id >= ID_CAP && id < ID_CAP + 3) present_ini_set_int(SECTION, "frame_cap", g_cap = k_caps[id - ID_CAP]);
+}
+
+/* --remote's `warp MODULE`: the console's command (0x0060AF50, cdecl), which
+ * does nothing unless swkotor.ini has EnableCheats=1. On the game's thread. */
+static char g_warp[32];
+static volatile LONG g_warp_due;
+void remaster_warp(const char* module) {
+    strncpy(g_warp, module, sizeof g_warp - 1);
+    InterlockedExchange(&g_warp_due, 1);
+}
+
+static void warp(void) {
+    uint32_t arg = (uint32_t)(uintptr_t)g_warp, ecx = g_ecx;
+    if (!InterlockedExchange(&g_warp_due, 0)) return;
+    native32_call_guest(0x0060AF50u, 1, &arg);
+    g_ecx = ecx;
 }
 
 /* --remote: the window another size, a line of the settings menu. */
@@ -847,6 +886,7 @@ void remaster_settings(void) {
     g_widescreen = present_ini_int(SECTION, "widescreen", 1) != 0;
     g_lines = present_ini_int(SECTION, "interface_lines", 600);
     g_cap = present_ini_int(SECTION, "frame_cap", 60);
+    g_grass = present_ini_int(SECTION, "grass", 1) != 0;
 }
 
 int remaster_arg(int argc, char** argv, int* i) {

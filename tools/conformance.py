@@ -60,10 +60,12 @@ def in_game(out):
     return k >= 0 and re.search(r'\[host\] frame \d+ presented', out[k:]) is not None
 
 
-def boot(host, seconds):
+def boot(host, seconds, classic):
     try:
         clicks = [a for c in NEW_GAME for a in ('--click', c)]
-        p = subprocess.run([host, '--headless', '--run', '--watchdog', str(seconds)] + clicks,
+        # the clicks are for 800x600: what --classic starts in, and a window of that shape
+        display = ['--classic'] if classic else ['--window', '800x600']
+        p = subprocess.run([host, '--headless', '--run', '--watchdog', str(seconds)] + display + clicks,
                            cwd=ROOT, capture_output=True, text=True, errors='replace',
                            timeout=seconds + 60)
         out, code = p.stdout + p.stderr, p.returncode
@@ -91,6 +93,8 @@ def main():
     ap.add_argument('--update', action='store_true', help='accept this run as the baseline')
     ap.add_argument('--seconds', type=int, default=330,
                     help='headless run length (the Endar Spire loads 3 to 4 minutes in)')
+    ap.add_argument('--classic', action='store_true',
+                    help='the original display instead of the remaster (both must pass)')
     ap.add_argument('--host', default=HOST, help='the host to run (default build/kotor.exe)')
     args = ap.parse_args()
     if not (os.path.exists(args.host) and os.path.isdir(os.path.join(ROOT, 'game'))):
@@ -98,7 +102,7 @@ def main():
               '(README, Building from source)')
         return 0
 
-    passed, code, last = boot(os.path.abspath(args.host), args.seconds)
+    passed, code, last = boot(os.path.abspath(args.host), args.seconds, args.classic)
     health = lift_health()
     now = {'milestones': len(passed), 'of': len(MILESTONES), **health}
     base = json.load(open(BASELINE)) if os.path.exists(BASELINE) else None

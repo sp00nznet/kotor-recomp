@@ -19,4 +19,5 @@ void remaster_from_client(POINT* p);                   /* and back */
 /* A menu, a popup or a conversation, not the world. */
 int remaster_in_menu(void);
 void remaster_test(const char* what, int a, int b);    /* --remote's `size W H` and `menu N` */
+void remaster_warp(const char* module);
 

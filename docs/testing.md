@@ -7,6 +7,7 @@ terminator, or unresolvable tail-dispatch labels.
 
 ```
 py -3 tools\conformance.py                          # build\kotor.exe, 330 s
+py -3 tools\conformance.py --classic                # the original display; both must pass
 py -3 tools\conformance.py --host D:\kotor.exe --seconds 300 --update
 ```
 
@@ -120,6 +121,26 @@ In the footlocker room, `A` held 300 ms turns the camera about a tenth of a circ
 (select next) picks the door first, and the first selection shows a tutorial popup whose OK
 is at 400,351.
 
+## Step by step: `--remote`
+
+`--remote FILE` reads lines added to a text file while the game runs and does them one after the other, so a
+run can be played by looking at each picture before the next step. Positions are in the
+engine's pixels (1066x600 for a 16:9 window, 800x600 with `--classic`).
+
+| Line | |
+|---|---|
+| `click X Y`, `rclick X Y`, `move X Y` | the mouse |
+| `key NAME [ms]`, `pad NAME [ms]` | a key, a gamepad button (A, B, X, Y, LB, RB, LT, RT, UP, DOWN, LEFT, RIGHT, BACK, START) |
+| `talk S` | gives reply 1 until the conversation is over, for S seconds at most |
+| `wait MS` | |
+| `shot FILE.bmp` | what the window shows |
+| `size W H` | the window another size |
+| `menu N` | a line of the settings menu |
+| `warp MODULE` | the console's command, if `swkotor.ini` has `EnableCheats=1`: `danm14aa` is Dantooine's courtyard |
+
+This way the Endar Spire has been played from the first room through three fights, with a save and a load,
+in a wide window and with `--classic`.
+
 ## Known gaps
 
-- Free movement (W/A/S/D) after the tutorial conversations is not scripted or checked yet.
+- The later fights and the bridge of the Endar Spire are not played by script yet.

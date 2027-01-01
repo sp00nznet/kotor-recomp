@@ -104,7 +104,9 @@ no recompilation. K1CP already fixes them.
    The limiter float at VA 0x7A3C64 stays at 0.0. The code that sets it is guarded by a flag
    nothing ever writes (VexFlint).
 2. **Grass streaks across the sky.** Two of the three `RenderGrassPolys` paths pass the
-   wrong field (+0x40, always 0) to `glVertexPointer` instead of +0x38 (Synchro).
+   address of the field +0x40 to `glVertexPointer` instead of the pointer in +0x38 (Synchro). They are
+   the ones for drivers without `GL_ARB_vertex_program`; there the plain on Dantooine has no grass
+   (fixed, [remaster.md](remaster.md)).
 3. **Lighting, fog, reflections, soft shadows and Frame Buffer Effects missing or
    crashing.** Only the NV and ATI shader paths are finished, and today's drivers expose
    neither (Synchro rebuilds them on ARB_fp).

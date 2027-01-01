@@ -49,7 +49,7 @@ RUN_SEEDS = []
 # Functions the host stands in front of (src/runtime/remaster.c): the lifted
 # body is named lift_XXXXXXXX and the host defines sub_XXXXXXXX, which every
 # direct call and the dispatch table reach, and which calls the body.
-WRAPPED = {0x00403800, 0x0040AE80, 0x0040B360, 0x0040B930, 0x00420F20, 0x005F0CE0, 0x005F1830, 0x006277C0, 0x0068C100}
+WRAPPED = {0x00403800, 0x0040AE80, 0x0040B360, 0x0040B930, 0x00420F20, 0x00426230, 0x005F0CE0, 0x005F1830, 0x006277C0, 0x0068C100}
 
 
 def load_seeds(path):

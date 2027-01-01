@@ -4,7 +4,8 @@ Static recompilation of **Star Wars: Knights of the Old Republic** (BioWare, 200
 shipping Win32 binary, `swkotor.exe` 1.03 (Steam), to native C. The point past running it
 is to fix the engine's long-standing problems on modern PCs in the game's own code: the
 uncapped frame rate, the grass, the lost lighting and shader effects, widescreen, and the
-movies (see [ROADMAP.md](ROADMAP.md)).
+movies. Most of that is in ([docs/remaster.md](docs/remaster.md)); lighting is not
+(see [ROADMAP.md](ROADMAP.md)).
 
 Built on the [pcrecomp](https://github.com/sp00nznet/pcrecomp) toolchain and following its
 shared house style (layout, CLI, harness, headless mode). This is not a reimplementation
@@ -21,7 +22,7 @@ gitignored folders (`work/`, `src/recomp/gen/`). Nothing from the game is in thi
 | P0: pick the build | Steam `swkotor.exe` 1.03 (2004-02-12), SteamStub 2.x wrapped ([RECON.md](docs/RECON.md)) |
 | Reference run | `--original` runs the unwrapped exe's own machine code under the same host and shims, for comparison. Played by hand through the whole Endar Spire to the escape pod, where it hung (under investigation) |
 | Headless mode | `--headless --record out.mp4`: hidden window, frames read back from GL and piped to ffmpeg; `--click x,y@s` and `--key NAME@s` drive it (the keyboard through a DirectInput hook) |
-| Gamepad | XInput controllers, which the original never supported: sticks, triggers and buttons sent as the game's own keys, cursor and clicks ([gamepad.md](docs/gamepad.md)); untested on a real pad yet |
+| Gamepad | XInput controllers, which the original never supported: sticks, triggers and buttons sent as the game's own keys, cursor and clicks, and the D-pad through the menus ([gamepad.md](docs/gamepad.md)); untested on a real pad yet |
 | Steam wrapper | removed statically by pcrecomp `drm/steamstub.py` (#46): no Steam, under a second |
 | RTTI | none (built without it); `vtable_scan` finds 233 vtables, 1,852 methods |
 | Function catalog (`disasm32`) | 33,266 functions with current pcrecomp, no IDA (needs pcrecomp #50: the script-command table setup is 7 KB of straight-line code) |
@@ -32,6 +33,12 @@ gitignored folders (`work/`, `src/recomp/gen/`). Nothing from the game is in thi
 Sound is on (`--mute` silences a run), but nobody has checked it by ear yet: if something
 sounds wrong, please open an issue. The game is silent while its window is not in front, as the
 original is.
+
+## The remaster
+
+Widescreen at any resolution without stretching, borderless fullscreen (F11), a settings menu (F10), menus
+by gamepad, a frame limit and mended grass. `--classic` turns it all off. See
+[docs/remaster.md](docs/remaster.md).
 
 ## Screenshots
 
@@ -111,6 +118,8 @@ build\kotor.exe                       # dry run: map the image and bind the impo
 build\kotor.exe --run                 # run
 build\kotor.exe --run --headless --watchdog 60   # hidden window, stop after 60 s
 build\kotor.exe --run --mute          # without sound
+build\kotor.exe --run --window 1920x1080   # or --fullscreen; any size and shape
+build\kotor.exe --run --classic       # the original display and nothing of the remaster
 build\kotor.exe --run --headless --record out.mp4 --watchdog 60   # no window: record what it draws
 build\kotor.exe --run --original      # the shipping machine code under the same host, for comparison
 build\kotor.exe --run --headless --click 488,293@3   # click New Game 3 s after the main menu appears
@@ -137,6 +146,7 @@ another toolkit checkout; the default is `..\pcrecomp`.
 - [docs/RECON.md](docs/RECON.md): the binary, the Steam wrapper layer by layer, the game
   data, community material and its licences, the engine fix list.
 - [docs/architecture.md](docs/architecture.md): the pipeline and the host.
+- [docs/remaster.md](docs/remaster.md): widescreen, the settings and how they work.
 - [docs/testing.md](docs/testing.md): the conformance harness, its milestones and the new-game click script.
 - [docs/gamepad.md](docs/gamepad.md): controller support, the button mapping and its tuning knobs.
 
