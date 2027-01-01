@@ -25,6 +25,7 @@
 #include "recomp_trace.h"
 #include "oracle.h"
 #include "input.h"
+#include "remaster.h"
 
 extern const uint32_t kotor_entry_va;  /* recomp_dispatch.c */
 
@@ -284,18 +285,19 @@ static void shim_CreateWindowExA(void) {
     DWORD err = h ? 0 : GetLastError();
     printf("[host] CreateWindowExA(\"%s\", %dx%d) -> %p (error %lu)\n",
            ARG(2) ? (const char*)(uintptr_t)ARG(2) : "", (int)ARG(6), (int)ARG(7), (void*)h, err);
+    if (h) UNLOCKED(remaster_on_window(h, (const char*)(uintptr_t)a[1]));
     SetLastError(err);
     g_eax = (uint32_t)(uintptr_t)h;
     g_esp += 4 + 12 * 4;
 }
 
 /* The cinematic backdrop (0x00401B37) paints its window black through GetDC
- * without checking that the window was created: when it wasn't, GetDC(NULL)
- * is the whole screen, and a headless run painted the top of the player's
- * desktop black. Headless, there is no screen to draw on. */
+ * without checking that the window was created, and its class is not
+ * registered when the first movies end: GetDC(NULL) is the whole screen, and
+ * the player's desktop went black. It gets no DC instead. */
 static void shim_GetDC(void) {
     HWND w = (HWND)(uintptr_t)ARG(0);
-    g_eax = (g_headless && !w) ? 0 : (uint32_t)(uintptr_t)GetDC(w);
+    g_eax = w ? (uint32_t)(uintptr_t)GetDC(w) : 0;
     g_esp += 4 + 1 * 4;
 }
 
@@ -316,6 +318,8 @@ static void shim_SetWindowPos(void) {
     if (g_headless) flags = (flags | SWP_NOACTIVATE | SWP_NOZORDER) & ~SWP_SHOWWINDOW;
     uint32_t a[6];
     for (int i = 0; i < 6; i++) a[i] = ARG(i);
+    if (remaster_owns((HWND)(uintptr_t)a[0])) { g_eax = TRUE; g_esp += 4 + 7 * 4; return; }
+    if (g_remaster && (int)a[1] == -1) a[1] = 0;   /* the movie's window: over the game's, not over every other */
     BOOL r;
     UNLOCKED(r = SetWindowPos((HWND)(uintptr_t)a[0], (HWND)(uintptr_t)a[1], (int)a[2], (int)a[3],
                               (int)a[4], (int)a[5], flags));
@@ -330,6 +334,11 @@ static void shim_SetWindowLongA(void) {
     HWND w = (HWND)(uintptr_t)ARG(0);
     int idx = (int)ARG(1);
     LONG r;
+    if (remaster_owns(w) && (idx == GWL_STYLE || idx == GWL_EXSTYLE)) {
+        g_eax = (uint32_t)GetWindowLongA(w, idx);
+        g_esp += 4 + 3 * 4;
+        return;
+    }
     UNLOCKED(r = SetWindowLongA(w, idx, v));
     g_eax = (uint32_t)r;
     g_esp += 4 + 3 * 4;
@@ -406,6 +415,30 @@ static void record_frame(HDC dc) {
     AcquireSRWLockExclusive(&g_rec_lock);
     if (g_rec_pipe) fwrite(g_rec_buf, 4, (size_t)w * h, g_rec_pipe);
     ReleaseSRWLockExclusive(&g_rec_lock);
+}
+
+/* --remote's `shot`: the back buffer as a BMP. */
+static void shot_frame(HDC dc, const char* file) {
+    void (WINAPI *read_pixels)(int, int, int, int, unsigned, unsigned, void*);
+    void (WINAPI *read_buffer)(unsigned);
+    HMODULE gl = GetModuleHandleA("opengl32.dll");
+    RECT rc;
+    *(FARPROC*)&read_pixels = GetProcAddress(gl, "glReadPixels");
+    *(FARPROC*)&read_buffer = GetProcAddress(gl, "glReadBuffer");
+    if (!GetClientRect(WindowFromDC(dc), &rc) || rc.right <= 0 || rc.bottom <= 0) return;
+    DWORD n = (DWORD)rc.right * rc.bottom * 4;
+    BITMAPFILEHEADER fh = { 0x4D42, sizeof fh + sizeof(BITMAPINFOHEADER) + n, 0, 0, sizeof fh + sizeof(BITMAPINFOHEADER) };
+    BITMAPINFOHEADER ih = { sizeof ih, rc.right, rc.bottom, 1, 32, BI_RGB };
+    void* px = malloc(n);
+    FILE* f = px ? fopen(file, "wb") : NULL;
+    if (f) {
+        read_buffer(GL_BACK_BUF);
+        read_pixels(0, 0, rc.right, rc.bottom, GL_BGRA_EXT, 0x1401, px);
+        fwrite(&fh, sizeof fh, 1, f), fwrite(&ih, sizeof ih, 1, f), fwrite(px, 1, n, f);
+        fclose(f);
+        printf("[host] shot %s at frame %ld\n", file, g_frames);
+    }
+    free(px);
 }
 
 /* From the watchdog's thread as well as the main one. Closing the pipe while
@@ -508,6 +541,15 @@ static HANDLE WINAPI hk_CreatePbuffer(HDC dc, int fmt, int w, int h, const int* 
     return own;
 }
 
+/* The glow draws its pbuffers through this one, not wglMakeCurrent. */
+static BOOL (WINAPI *g_make_context_current)(HDC, HDC, HGLRC);
+
+static BOOL WINAPI hk_MakeContextCurrent(HDC draw, HDC read, HGLRC rc) {
+    BOOL ok = g_make_context_current(draw, read, rc);
+    if (ok) remaster_on_current(rc ? draw : NULL);
+    return ok;
+}
+
 static void shim_wglGetProcAddress(void) {
     const char* name = (const char*)(uintptr_t)ARG(0);
     PROC p = wglGetProcAddress(name);
@@ -517,6 +559,10 @@ static void shim_wglGetProcAddress(void) {
     if (p && name && !strcmp(name, "wglCreatePbufferARB")) {
         *(PROC*)&g_pb_create = p;
         p = (PROC)hk_CreatePbuffer;
+    }
+    if (p && name && !strcmp(name, "wglMakeContextCurrentARB")) {
+        *(PROC*)&g_make_context_current = p;
+        p = (PROC)hk_MakeContextCurrent;
     }
     g_eax = (uint32_t)(uintptr_t)p;
     g_esp += 4 + 1 * 4;
@@ -536,6 +582,7 @@ static void shim_wglMakeCurrent(void) {
             printf("[host] wglMakeCurrent failed (error %lu) at frame %ld\n", e, g_frames);
         SetLastError(e);
     }
+    if (g_eax) remaster_on_current(ARG(1) ? (HDC)(uintptr_t)ARG(0) : NULL);
     if (g_eax && ARG(1) && !InterlockedExchange(&printed, 1)) print_gl();
     g_esp += 4 + 2 * 4;
 }
@@ -560,7 +607,11 @@ static void shim_SwapBuffers(void) {
     }
     input_on_frame(w);                    /* every frame: the game recreates its window */
     if (g_record && g_record_armed) record_frame(dc);
+    const char* shot = input_shot_due();
+    if (shot) shot_frame(dc, shot);
     g_eax = SwapBuffers(dc);
+    remaster_after_swap();
+    { uint32_t ok = g_eax; remaster_on_frame(w); g_eax = ok; }
     g_esp += 4 + 1 * 4;
 }
 
@@ -697,7 +748,9 @@ int main(int argc, char** argv) {
     int run = 0, sound = -1;   /* --sound 1, --mute 0, neither -1: on unless headless */
     setvbuf(stdout, NULL, _IONBF, 0);   /* into a file it is block-buffered, and a crash lost the last lines */
     if (argc == 2 && !strcmp(argv[1], "--selftest-input")) return input_selftest();
+    remaster_settings();
     for (int i = 1; i < argc; i++) {
+        if (remaster_arg(argc, argv, &i)) continue;
         int n = recomp_trace_arg(argc, argv, i);
         if (!n) n = input_arg(argc, argv, i);
         if (n) { i += n - 1; continue; }
@@ -723,10 +776,13 @@ int main(int argc, char** argv) {
             printf("usage: kotor [--run] [--headless] [--sound | --mute] [--modeswitch] [--gamma] [--original] [--private-ini] [--record out.mp4] [--exe work\\swkotor.exe] [--game game]\n"
                    "             [--watchdog S] [--native-trace] [--callbacks]\n");
             input_help();
+            remaster_help();
             recomp_trace_help();
             return argv[i][1] == 'h' || argv[i][2] == 'h' ? 0 : 1;
         }
     }
+    if (g_original) g_remaster = 0;             /* the original code is the original game */
+    remaster_init(g_headless);
     int mute = sound < 0 ? g_headless : !sound;
     GetFullPathNameA(exe, MAX_PATH, exe_full, NULL);
     GetFullPathNameA(game, MAX_PATH, game_full, NULL);

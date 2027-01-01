@@ -5,6 +5,25 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+The remaster: on by default, `--classic` turns it off ([docs/remaster.md](docs/remaster.md)). To get it,
+update as described for 0.1.1: the game is lifted and built again.
+
+### Added
+- Any window size and shape: the 3D view is Hor+ (as high as in 4:3, wider), drawn at the window's resolution; the
+  interface, the conversations' picture and the save pictures are laid out for it and nothing is stretched.
+- F11 or Alt+Enter for borderless fullscreen, F10 for a settings menu, and `kotor.ini` for both. The window can be
+  resized while the game runs.
+- Movies play in the window, in their own shape, without a change of display mode.
+- The gamepad goes through menus, messages, containers and replies without a mouse, and `[pad]` in `kotor.ini`
+  gives its buttons other keys.
+- A limit of 60 frames a second, which can be changed or taken off: above it a fight can leave the player unable to move.
+- `--remote FILE` plays a run step by step, and `tools/conformance.py --classic` checks the original display.
+
+### Fixed
+- The desktop no longer turns black when the first movies end: the game painted its backdrop on the screen itself.
+- Losing the focus while the game starts no longer minimizes it for good.
+- Grass on Dantooine where the driver has no vertex programs.
+
 ## [0.1.1] - 2027-01-01
 
 To update from 0.1.0, run the new installer and choose **Update to this version**. Without the

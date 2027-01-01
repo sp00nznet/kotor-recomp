@@ -101,7 +101,7 @@ if (-not (Test-Path (Join-Path $T 'drm\steamstub.py'))) {
   if (-not (Ask "  Download it now (git, about 20 MB)?")) { Fail "pcrecomp is required at $Toolkit." }
   Run "Cloning pcrecomp" @('git', 'clone', '--depth', '1', 'https://github.com/sp00nznet/pcrecomp', $Toolkit)
 }
-elseif (-not (Select-String -Quiet -SimpleMatch 'native32_session_mute' (Join-Path $Toolkit 'runtime\native32\native32.h'))) {
+elseif (-not (Get-Content (Join-Path $Toolkit 'runtime\present\present_win.c') -ErrorAction SilentlyContinue | Select-String -Quiet -SimpleMatch 'r.bottom - r.top, SWP_FRAMECHANGED | SWP_NOACTIVATE')) {
   Fail "your pcrecomp at $Toolkit is older than this version needs. Update it: git -C `"$Toolkit`" pull"
 }
 Say "  pcrecomp: $Toolkit"
