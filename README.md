@@ -14,7 +14,7 @@ like reone or xoreos: it runs BioWare's own code, recompiled.
 pipeline unwraps, lifts and builds it locally, and everything it generates stays in
 gitignored folders (`work/`, `src/recomp/gen/`). Nothing from the game is in this repo.
 
-## Status: **v0.1.0, alpha — a new game plays into the Endar Spire, in the recompiled code.**
+## Status: **v0.1.1, alpha — a new game plays into the Endar Spire, in the recompiled code.**
 
 | Stage | State |
 |---|---|
@@ -30,7 +30,8 @@ gitignored folders (`work/`, `src/recomp/gen/`). Nothing from the game is in thi
 | Conformance harness | `tools/conformance.py`: **11/11** milestones, from boot to the opening conversation on the Endar Spire, lift 0 errors, against `conformance.json`; fails on regression ([testing.md](docs/testing.md)) |
 
 Sound is on (`--mute` silences a run), but nobody has checked it by ear yet: if something
-sounds wrong, please open an issue.
+sounds wrong, please open an issue. The game is silent while its window is not in front, as the
+original is.
 
 ## Screenshots
 
