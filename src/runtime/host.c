@@ -434,11 +434,66 @@ static void shot_frame(HDC dc, const char* file) {
     if (f) {
         read_buffer(GL_BACK_BUF);
         read_pixels(0, 0, rc.right, rc.bottom, GL_BGRA_EXT, 0x1401, px);
+        /* The game leaves its blending in the alpha, which the screen ignores
+         * and a picture viewer may not. */
+        for (DWORD i = 3; i < n; i += 4) ((uint8_t*)px)[i] = 0xFF;
         fwrite(&fh, sizeof fh, 1, f), fwrite(&ih, sizeof ih, 1, f), fwrite(px, 1, n, f);
         fclose(f);
         printf("[host] shot %s at frame %ld\n", file, g_frames);
     }
     free(px);
+}
+
+/* --remote's `profile SECONDS FILE`: where the thread that draws is, about a
+ * thousand times a second. A line for each place: how often, and the address
+ * in kotor.exe (kotor.map names it) or the module with the import called last. */
+static HANDLE g_draw_thread;
+static DWORD g_draw_id;
+void host_profile(int seconds, const char* file) {
+    enum { N = 1 << 16 };
+    typedef struct { uint32_t at, n; const char* import; } place_t;
+    place_t* t = calloc(N, sizeof *t);
+    FILE* f = t ? fopen(file, "w") : NULL;
+    uint32_t lo = (uint32_t)(uintptr_t)GetModuleHandleA(NULL);
+    uint32_t hi = lo + ((IMAGE_NT_HEADERS*)(uintptr_t)(lo + ((IMAGE_DOS_HEADER*)(uintptr_t)lo)->e_lfanew))->OptionalHeader.SizeOfImage;
+    DWORD start = GetTickCount();
+    LONG frames = g_frames, n = 0;
+    FILETIME c, e, k0, u0, k1, u1;
+    if (f && g_draw_thread) {
+        GetThreadTimes(g_draw_thread, &c, &e, &k0, &u0);
+        timeBeginPeriod(1);
+        for (; GetTickCount() - start < (DWORD)seconds * 1000; Sleep(1)) {
+            CONTEXT x = { CONTEXT_CONTROL };
+            if (SuspendThread(g_draw_thread) == (DWORD)-1) break;
+            const char* import = g_cur_import;
+            BOOL ok = GetThreadContext(g_draw_thread, &x);
+            ResumeThread(g_draw_thread);
+            if (!ok) continue;
+            uint32_t at = x.Eip, h;
+            if (at >= lo && at < hi) at &= ~15u, import = NULL;
+            else {
+                MEMORY_BASIC_INFORMATION m;
+                at = VirtualQuery((void*)(uintptr_t)at, &m, sizeof m) ? (uint32_t)(uintptr_t)m.AllocationBase : 0;
+            }
+            for (h = (at ^ (uint32_t)(uintptr_t)import * 31u) * 2654435761u >> 16; t[h].n && (t[h].at != at || t[h].import != import); h = (h + 1) % N) { }
+            t[h].at = at, t[h].import = import, t[h].n++, n++;
+        }
+        timeEndPeriod(1);
+        GetThreadTimes(g_draw_thread, &c, &e, &k1, &u1);
+        DWORD ms = GetTickCount() - start;
+        fprintf(f, "# %ld samples, %lu ms, %ld frames, processor: %lu ms user, %lu ms kernel, image at %08X\n", n, ms, g_frames - frames,
+                (u1.dwLowDateTime - u0.dwLowDateTime) / 10000, (k1.dwLowDateTime - k0.dwLowDateTime) / 10000, lo);
+        for (int i = 0; i < N; i++) {
+            char m[MAX_PATH] = "?";
+            if (!t[i].n) continue;
+            if (!t[i].import && t[i].at >= lo && t[i].at < hi) { fprintf(f, "%u %08X\n", t[i].n, t[i].at); continue; }
+            GetModuleFileNameA((HMODULE)(uintptr_t)t[i].at, m, sizeof m);
+            fprintf(f, "%u %s %s\n", t[i].n, strrchr(m, '\\') ? strrchr(m, '\\') + 1 : m, t[i].import ? t[i].import : "?");
+        }
+    }
+    if (f) fclose(f);
+    free(t);
+    printf("[host] profile %s: %ld samples\n", file, n);
 }
 
 /* From the watchdog's thread as well as the main one. Closing the pipe while
@@ -589,6 +644,10 @@ static void shim_wglMakeCurrent(void) {
 
 static void shim_SwapBuffers(void) {
     LONG n = InterlockedIncrement(&g_frames);
+    if (g_draw_id != GetCurrentThreadId()) {
+        g_draw_id = GetCurrentThreadId();
+        g_draw_thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, g_draw_id);
+    }
     if (n == 1 || n == 60 || n % 1000 == 0) printf("[host] frame %ld presented\n", n);
     if (n == 60) {                        /* the menu is up: has the driver refused anything by now? */
         typedef unsigned (WINAPI *get_error_t)(void);
@@ -816,6 +875,7 @@ int main(int argc, char** argv) {
     }
 
     native32_init();
+    native32_cached_lookup();
     AddVectoredExceptionHandler(0, crash);
     printf("KotOR recomp host\n  lifted functions in dispatch: %u\n", recomp_dispatch_count);
 

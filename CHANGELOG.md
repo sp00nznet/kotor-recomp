@@ -23,6 +23,13 @@ update as described for 0.1.1: the game is lifted and built again.
 - The desktop no longer turns black when the first movies end: the game painted its backdrop on the screen itself.
 - Losing the focus while the game starts no longer minimizes it for good.
 - Grass on Dantooine where the driver has no vertex programs.
+- Minimizing the game or switching to another window during the opening crawl no longer leaves the level standing still
+  for good. The original game does this too, and `--classic` keeps it. The crawl starts again on return; Esc skips it.
+- The pictures `--remote`'s `shot` writes are opaque; they kept what the game left in the alpha.
+
+### Changed
+- The game's own code runs faster: indirect calls and floating-point code cost less. Needs the pcrecomp with
+  `native32_cached_lookup`.
 
 ## [0.1.1] - 2027-01-01
 

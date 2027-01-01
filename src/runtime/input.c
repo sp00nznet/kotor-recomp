@@ -345,7 +345,7 @@ static DWORD WINAPI remote_thread(LPVOID unused) {
     long at = 0;
     for (;; Sleep(20)) {
         char line[MAX_PATH + 32], name[32];
-        int x, y;
+        int x, y, n = 0;
         FILE* f = fopen(g_remote, "rb");
         if (!f) continue;
         fseek(f, at, SEEK_SET);
@@ -384,6 +384,8 @@ static DWORD WINAPI remote_thread(LPVOID unused) {
             remaster_test("menu", x, 0);
         } else if (sscanf(line, "warp %31s", name) == 1) {
             remaster_warp(name);
+        } else if (sscanf(line, "profile %d %n", &x, &n) == 1 && line[n]) {
+            host_profile(x, line + n);
         } else if (!strncmp(line, "shot ", 5)) {
             strncpy(g_shot, line + 5, sizeof g_shot - 1);
             InterlockedExchange(&g_shot_due, 1);

@@ -43,15 +43,24 @@ target_include_directories(kotor PRIVATE
 # 0xDEAD0000 into a size argument (forcecommander).
 target_compile_definitions(kotor PRIVATE RECOMP_RETADDR=0u _CRT_SECURE_NO_WARNINGS
                                      RECOMP_FLAT_MEMORY RECOMP_LOCAL_REGS)
+# The game makes millions of virtual calls a second, and each was a binary
+# search of 33000 functions. One thread at a time runs lifted code (native32's
+# machine lock), which is what these caches ask for; the second needs clang.
+# RECOMP_X87_RING: a push in float code no longer moves eight values. Its
+# RECOMP_X87_LOCAL is for clang only: cl was over 20 minutes on one file.
+target_compile_definitions(kotor PRIVATE RECOMP_RESOLVE_CACHE=16384 RECOMP_X87_RING)
+if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+  target_compile_definitions(kotor PRIVATE RECOMP_ICALL_SITE_CACHE RECOMP_X87_LOCAL)
+endif()
 # Linked high and not relocatable, so the guest's 0x00400000..0x00836000 is free.
 target_link_options(kotor PRIVATE /BASE:0x60000000 /FIXED:NO /DYNAMICBASE:NO
-                                /NXCOMPAT /LARGEADDRESSAWARE /STACK:0x1000000
+                                /NXCOMPAT /LARGEADDRESSAWARE /MAP /STACK:0x1000000
                                 /MANIFESTUAC:NO)
 set(GEN_OPT "/O2" CACHE STRING "optimisation for the generated C")
 set_source_files_properties(${GEN_SOURCES} PROPERTIES COMPILE_OPTIONS "/w;${GEN_OPT}")
 set_source_files_properties(src/runtime/host.c src/runtime/oracle.c src/runtime/input.c
                             src/runtime/remaster.c PROPERTIES COMPILE_OPTIONS "/W3")
-target_link_libraries(kotor PRIVATE user32 gdi32 kernel32 ole32 uuid dxguid shlwapi opengl32)
+target_link_libraries(kotor PRIVATE user32 gdi32 kernel32 ole32 uuid dxguid shlwapi opengl32 winmm)
 include(${PCRECOMP}/cmake/pcrecomp_present.cmake)
 pcrecomp_present(kotor)
 

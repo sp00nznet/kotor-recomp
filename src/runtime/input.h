@@ -34,6 +34,7 @@ void input_nav_to(int x, int y);
 
 /* Start the script and gamepad threads. headless: no gamepad unless --gamepad. */
 void input_start(int headless);
+void host_profile(int seconds, const char* file);      /* host.c */
 
 /* kotor.exe --selftest-input: the gamepad mapping and the option parser. 0: ok. */
 int input_selftest(void);

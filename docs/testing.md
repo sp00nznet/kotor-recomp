@@ -136,6 +136,7 @@ engine's pixels (1066x600 for a 16:9 window, 800x600 with `--classic`).
 | `shot FILE.bmp` | what the window shows |
 | `size W H` | the window another size |
 | `menu N` | a line of the settings menu |
+| `profile S FILE` | where the drawing thread is, about 1000 times a second for S seconds: a count and an address (`build/kotor.map` names it) or the module and the import, after a line with frames and processor time |
 | `warp MODULE` | the console's command, if `swkotor.ini` has `EnableCheats=1`: `danm14aa` is Dantooine's courtyard |
 
 This way the Endar Spire has been played from the first room to the end of the fight on the bridge, with saves,
