@@ -47,7 +47,8 @@ target_compile_definitions(kotor PRIVATE RECOMP_RETADDR=0u _CRT_SECURE_NO_WARNIN
 # search of 33000 functions. One thread at a time runs lifted code (native32's
 # machine lock), which is what these caches ask for; the second needs clang.
 # RECOMP_X87_RING: a push in float code no longer moves eight values. Its
-# RECOMP_X87_LOCAL is for clang only: cl was over 20 minutes on one file.
+# RECOMP_X87_LOCAL is for clang only: cl was still on one file after 44 minutes,
+# where the whole build is under 30 without it.
 target_compile_definitions(kotor PRIVATE RECOMP_RESOLVE_CACHE=16384 RECOMP_X87_RING)
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")
   target_compile_definitions(kotor PRIVATE RECOMP_ICALL_SITE_CACHE RECOMP_X87_LOCAL)
