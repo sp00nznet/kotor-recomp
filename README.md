@@ -4,8 +4,8 @@ Static recompilation of **Star Wars: Knights of the Old Republic** (BioWare, 200
 shipping Win32 binary, `swkotor.exe` 1.03 (Steam), to native C. The point past running it
 is to fix the engine's long-standing problems on modern PCs in the game's own code: the
 uncapped frame rate, the grass, the lost lighting and shader effects, widescreen, and the
-movies. Most of that is in ([docs/remaster.md](docs/remaster.md)); lighting is not
-(see [ROADMAP.md](ROADMAP.md)).
+movies. All but the lighting and shader effects are done: see [docs/remaster.md](docs/remaster.md) and
+[ROADMAP.md](ROADMAP.md).
 
 Built on the [pcrecomp](https://github.com/sp00nznet/pcrecomp) toolchain and following its
 shared house style (layout, CLI, harness, headless mode). This is not a reimplementation

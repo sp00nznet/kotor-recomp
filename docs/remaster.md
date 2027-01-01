@@ -57,7 +57,7 @@ The engine lays out everything in the pixels of its display mode, and decides wh
 the mouse is on from the same numbers. So it is told of a mode of the window's shape,
 about 600 lines high (1066x600 for 16:9), and only the last step is changed: where OpenGL puts that
 mode's pixels in the window. The top of `remaster.c` has the details. When the window changes its shape
-the engine changes its mode, by its own function for that. It waits until an open menu is closed or a
-conversation has ended, and the picture is scaled until then.
+the engine changes its mode, by its own function for that. During a conversation it waits until that
+has ended, and the picture is scaled until then.
 
 The game's rules are not touched, and its clock does not depend on the frame rate.

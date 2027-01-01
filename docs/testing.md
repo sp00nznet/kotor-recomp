@@ -138,8 +138,6 @@ engine's pixels (1066x600 for a 16:9 window, 800x600 with `--classic`).
 | `menu N` | a line of the settings menu |
 | `warp MODULE` | the console's command, if `swkotor.ini` has `EnableCheats=1`: `danm14aa` is Dantooine's courtyard |
 
-Places are in the engine's pixels, as for `--click`: a 1280x720 window is 1066x600 to it.
-
 This way the Endar Spire has been played from the first room to the end of the fight on the bridge, with saves,
 loads and a level-up, in a wide window. With `--classic` the first fight and the two last ones, from saves.
 
