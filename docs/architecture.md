@@ -54,6 +54,12 @@ guest code and is redirected into the lifted body.
   fails the run stops (fail closed). Windows remembers a mute per program, so a run with
   sound clears it, and leaves the volume alone. `PCRECOMP_MUTE=1` in the environment mutes
   every run, `PCRECOMP_MUTE=0` none.
+- **Pbuffers the context accepts.** The game renders effects into pbuffers of a single-buffered
+  pixel format with its double-buffered window's context. WGL only promises one format per
+  context: it worked on NVIDIA's driver, but Mesa refuses, which left the thread with no context.
+  A refused pbuffer is made again in the window's format. A `wglMakeCurrent` that still fails is
+  logged and the old context stays current.
+- **A PC without a mouse** gets a DirectInput one that never moves; the game crashes without.
 - **The player's files stay theirs.** KotOR rewrites `swkotor.ini` by itself and writes saves
   beside itself. Headless runs (and `--private-ini`) redirect both. The ini goes to
   `work\swkotor.ini`, a fresh copy made at the start of each run, so a test never changes the

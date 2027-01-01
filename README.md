@@ -24,8 +24,8 @@ gitignored folders (`work/`, `src/recomp/gen/`). Nothing from the game is in thi
 | Gamepad | XInput controllers, which the original never supported: sticks, triggers and buttons sent as the game's own keys, cursor and clicks ([gamepad.md](docs/gamepad.md)); untested on a real pad yet |
 | Steam wrapper | removed statically by pcrecomp `drm/steamstub.py` (#46): no Steam, under a second |
 | RTTI | none (built without it); `vtable_scan` finds 233 vtables, 1,852 methods |
-| Function catalog (`disasm32`) | 29,548 functions, 96.6% of `.text`, no IDA (needs pcrecomp #50: the script-command table setup is 7 KB of straight-line code) |
-| Lift (`run_lift.py --all`) | 29,617 functions, 4.2M lines of C, **0 lift errors** |
+| Function catalog (`disasm32`) | 33,266 functions with current pcrecomp, no IDA (needs pcrecomp #50: the script-command table setup is 7 KB of straight-line code) |
+| Lift (`run_lift.py --all`) | 33,276 functions, 4.7M lines of C, **0 lift errors** |
 | Host (`build/kotor.exe`, 32-bit, pcrecomp `native32`) | builds with MSVC or clang-cl; self-contained (static CRT). Runs in a shown window on the desktop, to the main menu and back out (the startup deadlock is fixed). Boots through the intro to the main menu, then a scripted new game: character generation, the Endar Spire load, Trask's conversation answered by keys, and play with the HUD, all in lifted code |
 | Conformance harness | `tools/conformance.py`: **11/11** milestones, from boot to the opening conversation on the Endar Spire, lift 0 errors, against `conformance.json`; fails on regression ([testing.md](docs/testing.md)) |
 
@@ -95,9 +95,9 @@ Expected output, in order:
 ```
 SteamStub 2.x: app 32370, header 0x0086F204, steamdrm.dll 0x0086F568 (0x51C00 bytes)
   .text 0x00401000+0x33BFF0 decrypted (AES-256-CBC); OEP 0x006FB38D
-[*] wrote work\vtable_seeds.json (1,852 seeds)
-[*] Functions: 29418  (thunks=38, leaves=12988)
-  lifted 29488   not-lifted stubs 0   errors 0   no terminator 162
+[*] wrote work\vtable_seeds.json (1,850 seeds)
+[*] Functions: 33266  (thunks=36, leaves=13669)
+  lifted 33276   not-lifted stubs 0   errors 0   no terminator 184
 ```
 
 `mklink /J` needs no admin rights; use the folder your Steam library actually has. A new

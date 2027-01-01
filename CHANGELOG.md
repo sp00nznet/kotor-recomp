@@ -14,6 +14,7 @@ old build. It stops and says so if pcrecomp is too old.
 - `--mute`, and `PCRECOMP_MUTE=1` or `0` in the environment, which wins over the command line.
 
 ### Changed
+- The conformance baseline is for current pcrecomp, which finds 3,700 more functions in the game.
 - Sound is on. Runs were muted unless `--sound` was given; now only `--headless` runs are, and `--mute`.
 
 ### Fixed
