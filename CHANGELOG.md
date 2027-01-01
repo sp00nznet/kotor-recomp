@@ -5,7 +5,10 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
-To update from 0.1.0, update this folder and pcrecomp, then run `Setup.cmd -Force`: without `-Force` it keeps the
+## [0.1.1] - 2027-01-01
+
+To update from 0.1.0, run the new installer and choose **Update to this version**. Without the
+installer, update this folder and pcrecomp, then run `Setup.cmd -Force`: without `-Force` it keeps the
 old build. It stops and says so if pcrecomp is too old.
 
 ### Added
