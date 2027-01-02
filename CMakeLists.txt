@@ -46,12 +46,17 @@ target_compile_definitions(kotor PRIVATE RECOMP_RETADDR=0u _CRT_SECURE_NO_WARNIN
 # The game makes millions of virtual calls a second, and each was a binary
 # search of 33000 functions. One thread at a time runs lifted code (native32's
 # machine lock), which is what these caches ask for; the second needs clang.
-# RECOMP_X87_RING: a push in float code no longer moves eight values. Its
-# RECOMP_X87_LOCAL is for clang only: cl was still on one file after 44 minutes,
-# where the whole build is under 30 without it.
+# RECOMP_X87_RING: a push in float code no longer moves eight values.
+# RECOMP_X87_LOCAL keeps that stack in C locals: all files under clang, four
+# busy ones under cl, which does those in about a minute each at most, but was
+# still on others after seven (one, 44). Time a file before adding it.
 target_compile_definitions(kotor PRIVATE RECOMP_RESOLVE_CACHE=16384 RECOMP_X87_RING)
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")
   target_compile_definitions(kotor PRIVATE RECOMP_ICALL_SITE_CACHE RECOMP_X87_LOCAL)
+else()
+  foreach(n 0004 0007 0009 0010)
+    set_property(SOURCE ${CMAKE_SOURCE_DIR}/src/recomp/gen/recomp_${n}.c APPEND PROPERTY COMPILE_DEFINITIONS RECOMP_X87_LOCAL)
+  endforeach()
 endif()
 # Linked high and not relocatable, so the guest's 0x00400000..0x00836000 is free.
 target_link_options(kotor PRIVATE /BASE:0x60000000 /FIXED:NO /DYNAMICBASE:NO
